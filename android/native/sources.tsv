@@ -1,0 +1,4 @@
+de668509caf9e35e3cd162473441fdb29538c6d96ed080292b3cf9e6fc5d558f ffmpeg-7.1.5.tar.xz https://ffmpeg.org/releases/ffmpeg-7.1.5.tar.xz
+44ce79258656d7dbe06165321cb989cc242a66effa308e25d2f0a197b50f8398 x264-4613ac3.tar.gz https://codeload.github.com/mirror/x264/tar.gz/4613ac3c15fd75cebc4b9f65b7fb95e70a3acce1
+ddfe36cab873794038ae2c1210557ad34857a4b6bdc515785d1da9e175b1da1e lame-3.100.tar.gz https://deb.debian.org/debian/pool/main/l/lame/lame_3.100.orig.tar.gz
+809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03 openssl-3.5.10.tar.gz https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz
