@@ -2,6 +2,8 @@
 
 nextgenY скачивает доступные медиа, обрезает фрагменты и обрабатывает локальные файлы. Версия 0.1.0 доступна для Windows 10 и 11 x64 и Android 10+. Интерфейс доступен на русском и английском.
 
+Канал проекта в Telegram — [@adbChanell](https://t.me/adbChanell).
+
 ![Главное окно в тёмной теме](docs/screenshots/dark.png)
 
 [Светлая тема](docs/screenshots/light.png) · [Экран Android](docs/screenshots/android-home.png) · [English](README.md)

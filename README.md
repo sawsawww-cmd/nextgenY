@@ -2,6 +2,8 @@
 
 nextgenY downloads accessible media, cuts clips, extracts audio and images, and converts local files. Version 0.1.0 includes a Windows 10/11 x64 application and a native Android 10+ application. Both offer Russian and English interfaces.
 
+Follow the project on Telegram at [@adbChanell](https://t.me/adbChanell).
+
 ![nextgenY in its dark theme](docs/screenshots/dark.png)
 
 [Light theme](docs/screenshots/light.png) · [Android screenshot](docs/screenshots/android-home.png) · [Русский](README.ru.md)
