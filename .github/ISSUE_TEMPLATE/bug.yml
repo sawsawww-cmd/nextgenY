@@ -1,0 +1,23 @@
+name: Bug report
+description: Report an issue with nextgenY
+body:
+  - type: input
+    id: version
+    attributes:
+      label: nextgenY version and Windows build
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include a public example URL or a description of a local test file if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and actual result
+      description: Include diagnostic codes after removing personal information.
+    validations:
+      required: true

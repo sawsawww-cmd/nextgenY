@@ -1,0 +1,55 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace = "io.nextgeny.android"
+    compileSdk = 36
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    defaultConfig {
+        applicationId = "io.nextgeny.android"
+        minSdk = 29
+        targetSdk = 36
+        versionCode = 1
+        versionName = "0.1.0"
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    splits {
+        abi {
+            enable = true
+            reset()
+            include "arm64-v8a", "x86_64"
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+            keepDebugSymbols += ["**/libpython*.so", "**/libffmpeg*.so", "**/libffprobe*.so", "**/libqjs.so"]
+        }
+    }
+
+    sourceSets.main.assets.srcDir("../runtime/assets")
+    sourceSets.main.jniLibs.srcDir("../runtime/jniLibs")
+}
+
+tasks.named("preBuild") {
+    doFirst {
+        if (!file("../runtime/assets/yt-dlp").isFile()) {
+            throw new GradleException("Run scripts/Prepare-Android-Engine.ps1 before building the APK.")
+        }
+    }
+}
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+}
