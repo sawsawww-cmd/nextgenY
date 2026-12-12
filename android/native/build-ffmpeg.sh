@@ -55,7 +55,7 @@ export STRIP="$toolchain/bin/llvm-strip"
 (
   cd "$work/src/x264-4613ac3c15fd75cebc4b9f65b7fb95e70a3acce1"
   ./configure --host="$triple" --prefix="$prefix" --enable-static --enable-pic \
-    --disable-cli --disable-opencl --disable-asm --cross-prefix="$toolchain/bin/$triple-"
+    --disable-cli --disable-opencl --disable-asm
   make -j"$jobs"
   make install
 )
