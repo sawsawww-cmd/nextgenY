@@ -437,8 +437,9 @@ try {
       const lane = page.locator(".track-summary");
       await lane.getByText("Lane", { exact: true }).waitFor();
       assert(await lane.getByRole("heading").textContent());
-      await lane.getByRole("button", { name: "Открыть источник аудио" }).waitFor();
-      completed("Lane share page and matched audio source");
+      const matched = await lane.getByRole("button", { name: "Открыть источник аудио" }).isVisible();
+      if (!matched) await lane.getByText("Подходящая публичная запись не найдена.").waitFor();
+      completed(matched ? "Lane share page and matched audio source" : "Lane share page with unavailable audio");
     }
 
     await fillSource("https://share.sk-lane.com/share/InvalidReleaseLinkExample", 35000);

@@ -25,4 +25,4 @@ $env:NEXTGENY_PUBLIC_URL = 'https://interactive-examples.mdn.mozilla.net/media/c
 npm run test:desktop -- "$env:LOCALAPPDATA\Programs\nextgenY\nextgeny.exe"
 ```
 
-Переменные включают нативный выбор папки, восстановление очереди после остановки приложения, проверку музыкальных ссылок и скачивание открытого тестового ролика. `NEXTGENY_TEST_MUSIC=1` проверяет карточки треков и сохранение полного MP3 по ссылке Spotify с CC BY 4.0. `NEXTGENY_TEST_LANE_URL` добавляет проверку подходящего трека Lane. Пользовательская сборка запускается из готового EXE. [Playwright и WebView2](https://playwright.dev/docs/webview2)
+Переменные включают нативный выбор папки, восстановление очереди после остановки приложения, проверку музыкальных ссылок и скачивание открытого тестового ролика. `NEXTGENY_TEST_MUSIC=1` проверяет карточки треков и сохранение полного MP3 по ссылке Spotify с CC BY 4.0. `NEXTGENY_TEST_LANE_URL` добавляет проверку карточки переданного трека Lane. Пользовательская сборка запускается из готового EXE. [Playwright и WebView2](https://playwright.dev/docs/webview2)
