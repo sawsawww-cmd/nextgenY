@@ -16,11 +16,12 @@ def main():
     parser.add_argument("--media-dir", type=Path, required=True)
     args = parser.parse_args()
     project = engines.ROOT
-    sources = project / "android" / "native" / "sources.tsv"
+    manifests = ("android/native/sources.tsv", "android/native/dependency-sources.tsv")
     engine_sources = []
-    for line in sources.read_text(encoding="utf-8").splitlines():
-        sha, file, url = line.split()
-        engine_sources.append({"sha256": sha, "file": file, "url": url})
+    for manifest in manifests:
+        for line in (project / manifest).read_text(encoding="utf-8").splitlines():
+            sha, file, url = line.split()
+            engine_sources.append({"sha256": sha, "file": file, "url": url})
     for name in ("pythonSource", "quickJs", "certificateSource", "ytDlpSource"):
         engine_sources.append(engines.MANIFEST[name])
 
@@ -33,7 +34,7 @@ def main():
         for component in engine_sources:
             source = engines.download(component)
             result.write(source, f"sources/{source.name}", compress_type=zipfile.ZIP_STORED)
-        for name in ("android/native/sources.tsv", "android/native/build-ffmpeg.sh",
+        for name in (*manifests, "android/native/build-ffmpeg.sh",
                      "android/native/python-cli.c", "android/native/runner.c",
                      "android/components.json", "android/THIRD_PARTY_NOTICES.md",
                      "scripts/package-android-engines.py", "scripts/Prepare-Android-Engine.ps1",
@@ -47,7 +48,9 @@ def main():
                         "Build instructions are in docs/ANDROID.md. For FFmpeg, the exact input archives\n"
                         "are in sources/, their checksums are in android/native/sources.tsv, and the\n"
                         "script is android/native/build-ffmpeg.sh. The build records include the\n"
-                        "configuration and checksums of the FFmpeg and FFprobe executables.\n\n"
+                        "configuration and checksums of the FFmpeg and FFprobe executables.\n"
+                        "The companion manifest identifies the CPython Android dependency sources\n"
+                        "and build recipes, the Java HTML parser and the desugared Java library.\n\n"
                         "The rest of the nextgenY application source is in the GitHub release's\n"
                         "Source code ZIP. License texts for the packaged components are in the APK.\n")
     partial.replace(archive)

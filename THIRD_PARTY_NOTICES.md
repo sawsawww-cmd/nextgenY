@@ -1,6 +1,6 @@
 # Third-party software
 
-The MIT license covers the nextgenY source and original artwork. The Windows package carries separate executables in its runtime directory. Each is invoked through a documented command-line interface.
+The MIT license covers the nextgenY source and original artwork. The public Windows installer downloads and verifies media engines from their publishers. The installed app runs them as separate executables through documented command-line interfaces.
 
 | Component | Version | License and corresponding upstream material |
 | --- | --- | --- |
@@ -10,5 +10,10 @@ The MIT license covers the nextgenY source and original artwork. The Windows pac
 | Tauri and Tauri plugins | Cargo.lock | MIT / Apache-2.0. [Tauri source and licenses](https://github.com/tauri-apps/tauri). |
 | Svelte, Vite and TypeScript | package-lock.json | Svelte and Vite are MIT. TypeScript is Apache-2.0 and used at build time. |
 | SQLite | bundled by libsqlite3-sys | [Public domain](https://sqlite.org/copyright.html). |
+| scraper | 0.29.0 | ISC. [HTML parser source and license](https://crates.io/crates/scraper/0.29.0). |
 | Microsoft Edge WebView2 | system Evergreen runtime | Microsoft terms. The runtime is a Windows system dependency detected by the installer. |
 | Segoe UI Variable / Segoe UI | installed by Windows | System fonts. The project distributes no font files. |
+
+The release asset `nextgenY-Windows-sources.zip` contains the pinned upstream yt-dlp, FFmpeg and Deno source trees, the FFmpeg publisher's build notes, the Windows packaging scripts and dependency locks. Gyan's Windows binary uses external libraries listed in its build notes. The public Setup retrieves the binary directly from Gyan.
+
+The Spotify logo attributes Spotify track details and is used under Spotify's branding guidelines. [Spotify Design & Branding Guidelines](https://developer.spotify.com/documentation/design)

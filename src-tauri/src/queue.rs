@@ -4,7 +4,7 @@ use crate::domain::{
 };
 use crate::runtime::Runtime;
 use crate::storage::Store;
-use crate::{downloader, multimedia, pipeline, validate};
+use crate::{downloader, multimedia, music, pipeline, validate};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -248,25 +248,37 @@ impl Core {
         if request_id.len() > 80 {
             return Err(AppError::new("invalidOptions"));
         }
-        let source = match source {
-            Source::Remote { url } => Source::Remote {
-                url: validate::media_url(&url)?.to_string(),
-            },
-            Source::Local { path } => Source::Local {
-                path: validate::display_path(&validate::local_media(&path)?),
-            },
+        let (source, track) = match source {
+            Source::Remote { url } => {
+                let url = validate::media_url(&url)?;
+                (
+                    Source::Remote {
+                        url: url.to_string(),
+                    },
+                    music::TrackLink::parse(&url)?,
+                )
+            }
+            Source::Local { path } => (
+                Source::Local {
+                    path: validate::display_path(&validate::local_media(&path)?),
+                },
+                None,
+            ),
         };
         if matches!(source, Source::Remote { .. }) {
             let cache = lock(&self.media);
             if let Some((_, info)) = cache.iter().find(|(time, info)| {
-                info.source == source && time.elapsed() < Duration::from_secs(5 * 60)
+                info.source == source
+                    && (info.track_url.is_none() || !info.title.is_empty())
+                    && time.elapsed() < Duration::from_secs(5 * 60)
             }) {
                 return Ok(info.clone());
             }
         }
         let token = self.begin_analysis(&request_id)?;
-        let result = match &source {
-            Source::Remote { url } => {
+        let result = match (&source, track) {
+            (_, Some(track)) => track.analyze(source.clone(), &token).await,
+            (Source::Remote { url }, None) => {
                 match downloader::analyze(&self.runtime, url, &self.settings(), &token).await {
                     Ok(mut media) => {
                         multimedia::enrich_remote(&self.runtime, &mut media, &token).await;
@@ -275,7 +287,9 @@ impl Core {
                     Err(error) => Err(error),
                 }
             }
-            Source::Local { path } => multimedia::open_local(&self.runtime, path, &token).await,
+            (Source::Local { path }, None) => {
+                multimedia::open_local(&self.runtime, path, &token).await
+            }
         };
         lock(&self.analyses).remove(&request_id);
         if token.is_cancelled() {
@@ -291,10 +305,19 @@ impl Core {
     }
 
     pub async fn playlist(&self, id: String, url: &str) -> Result<Vec<PlaylistItem>> {
+        if music::is_catalog(&validate::media_url(url)?) {
+            return Err(AppError::new("trackLink"));
+        }
         let token = self.begin_analysis(&id)?;
         let result = downloader::playlist(&self.runtime, url, &self.settings(), &token).await;
         lock(&self.analyses).remove(&id);
         result
+    }
+
+    pub fn track_url(&self, key: &str) -> Result<String> {
+        self.cached(key)?
+            .track_url
+            .ok_or_else(|| AppError::new("trackLink"))
     }
 
     fn begin_analysis(&self, id: &str) -> Result<CancellationToken> {

@@ -264,7 +264,10 @@ public final class MainActivity extends Activity {
                     false), 6, 10);
         }
         if (busy != null || statusLabel != 0) addStatus(body);
-        if (media != null) buildMedia(body);
+        if (media != null) {
+            if (media.trackUrl != null) buildMusicTrack(body, media);
+            else buildMedia(body);
+        }
         credit(body);
     }
 
@@ -380,6 +383,33 @@ public final class MainActivity extends Activity {
         Button save = button(tr(saveText()), true, this::save);
         save.setEnabled(busy == null);
         add(body, save, 9, 5);
+    }
+
+    private void buildMusicTrack(LinearLayout body, MediaEngine.Media track) {
+        LinearLayout card = card();
+        if (track.spotifyTrack) {
+            ImageView logo = new ImageView(this);
+            logo.setImageResource(systemLight ? R.drawable.spotify_logo_black : R.drawable.spotify_logo_white);
+            logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            logo.setContentDescription("Spotify");
+            LinearLayout.LayoutParams dimensions = new LinearLayout.LayoutParams(dp(84), dp(28));
+            dimensions.bottomMargin = dp(8);
+            card.addView(logo, dimensions);
+        } else {
+            add(card, label(tr(R.string.yandex_music), 12, muted, true), 0, 6);
+        }
+        if (!track.title.isEmpty()) add(card, label(track.title, 17, text, true), 0, 4);
+        if (track.author != null) add(card, label(track.author, 13, muted, false), 0, 5);
+        int availability = track.title.isEmpty() ? R.string.track_details_unavailable : R.string.track_details_only;
+        add(card, label(tr(availability) + " " + tr(R.string.track_audio_unavailable), 13, muted, false), 4, 0);
+        add(card, button(tr(R.string.open_track), false, () -> {
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(track.trackUrl)));
+            } catch (android.content.ActivityNotFoundException unavailable) {
+                Toast.makeText(this, tr(R.string.open_track_failed), Toast.LENGTH_LONG).show();
+            }
+        }), 10, 0);
+        add(body, card, 10, 12);
     }
 
     private void buildFiles(LinearLayout body) {
@@ -500,7 +530,7 @@ public final class MainActivity extends Activity {
     }
 
     private void save() {
-        if (busy != null || media == null) return;
+        if (busy != null || media == null || media.trackUrl != null) return;
         if (media.url != null) {
             try {
                 if (!MediaRules.httpUri(url).toString().equals(media.url)) {
@@ -640,6 +670,9 @@ public final class MainActivity extends Activity {
                 case "timeout": return R.string.timeout_error;
                 case "connection": return R.string.source_connection_error;
                 case "playlist": return R.string.playlist_error;
+                case "trackLink": return R.string.track_link_error;
+                case "trackLookup": return R.string.track_lookup_error;
+                case "trackAudioUnavailable": return R.string.track_audio_unavailable;
                 case "metadata": return R.string.metadata_error;
                 case "write": return R.string.network_error;
                 case "media":

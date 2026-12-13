@@ -1,0 +1,13 @@
+ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269 bzip2-1.0.8.tar.gz https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz
+d66c56ad259a82cf2a9dfc408b32bf5da52371500b84745f7fb8b645712df676 libffi-3.4.4.tar.gz https://github.com/libffi/libffi/releases/download/v3.4.4/libffi-3.4.4.tar.gz
+0e9483900e92cd5de8fd48d16bf9200145a61f7fd5be542a5ac81d8a9516eb9c sqlite-autoconf-3530400.tar.gz https://www.sqlite.org/2026/sqlite-autoconf-3530400.tar.gz
+b92d4e3a438affcf13362a1305cd9d94ed47ddda22e456a42791e630a5644f5c xz-5.4.6.tar.xz https://github.com/tukaani-project/xz/releases/download/v5.4.6/xz-5.4.6.tar.xz
+2ba599ae2a257976278e7e71e998433a387bfd18aa7b78678229fd5d84f5e9b8 zstd-1.6.0.tar.gz https://github.com/facebook/zstd/releases/download/v1.6.0/zstd-1.6.0.tar.gz
+265397f190467b02c7240871856f0d8850750a08bbb2f51453520188e2fd4f7d cpython-android-bzip2-1.0.8-3.tar.gz https://codeload.github.com/beeware/cpython-android-source-deps/tar.gz/refs/tags/bzip2-1.0.8-3
+a62b0629ceebad486149add1c7cb01a25a2b63a8ecc664384947b1b3cd2728d0 cpython-android-libffi-3.4.4-3.tar.gz https://codeload.github.com/beeware/cpython-android-source-deps/tar.gz/refs/tags/libffi-3.4.4-3
+76fdaf645f63d98f6dea2d7138fb1299dd2c767e24a70e5a59b79b073fb24887 cpython-android-openssl-3.5.10-0.tar.gz https://codeload.github.com/beeware/cpython-android-source-deps/tar.gz/refs/tags/openssl-3.5.10-0
+1812a603bfbf79d1043fb606746cd2bc38ac63c56fff466be7f020de8069744f cpython-android-sqlite-3.53.4-0.tar.gz https://codeload.github.com/beeware/cpython-android-source-deps/tar.gz/refs/tags/sqlite-3.53.4-0
+791b4ea0dcea392324f33acd83975ab7d192a5d1a568f7958bd908453c8ce2a2 cpython-android-xz-5.4.6-1.tar.gz https://codeload.github.com/beeware/cpython-android-source-deps/tar.gz/refs/tags/xz-5.4.6-1
+f6d97ac60cc829a9ca124ca655e3b6e0659df9c61f48f1bbb117bf5e751d06f5 cpython-android-zstd-1.6.0-0.tar.gz https://codeload.github.com/beeware/cpython-android-source-deps/tar.gz/refs/tags/zstd-1.6.0-0
+c3fb396a945371e62dd3749e18e8cf235532353d5c98ff67681914a36a61e92e jsoup-1.24.1-sources.jar https://repo.maven.apache.org/maven2/org/jsoup/jsoup/1.24.1/jsoup-1.24.1-sources.jar
+4cd2faa88ecb2450522fd4f0dcd11d6df878d7197b2276fb35532c50267f7a64 desugar_jdk_libs-2.1.5.tar.gz https://codeload.github.com/google/desugar_jdk_libs/tar.gz/73170c345e6a762fc6a1f0301bb15218850023ef

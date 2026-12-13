@@ -416,6 +416,25 @@ try {
   await cdpSession.send("Emulation.clearDeviceMetricsOverride");
   await cdpSession.detach();
   completed("compact viewport and keyboard navigation");
+  if (process.env.NEXTGENY_TEST_MUSIC === "1") {
+    const tracks = [
+      ["https://open.spotify.com/track/11dFghVXANMlKmJXsNCbNl", "Cut To The Feeling"],
+      ["https://spotify.link/8rkAay7FCXb", "Flesh"],
+      ["https://music.yandex.ru/album/419460/track/71263", "Gimme Shelter"],
+      ["https://music.yandex.ru/album/455105/track/5674108", null],
+    ];
+    for (const [url, title] of tracks) {
+      await fillSource(url);
+      const track = page.locator(".track-summary");
+      if (title) await track.getByRole("heading", { name: title, exact: true }).waitFor();
+      else await track.getByText(/Сервис не предоставил сведения о треке/).waitFor();
+      await track.getByText(/Сохранение аудио недоступно/).waitFor();
+      assert(await track.getByRole("button", { name: "Открыть в сервисе" }).isEnabled());
+      assert.equal(await page.locator(".mode-tabs").count(), 0);
+    }
+    await snap("nextgenY-yandex-html");
+    completed("Spotify track and short link, Yandex HTML metadata and missing details");
+  }
   if (process.env.NEXTGENY_PUBLIC_URL) {
     await fillSource(process.env.NEXTGENY_PUBLIC_URL);
     await page.locator(".mode-tabs").getByRole("button", { name: "Видео", exact: true }).click();

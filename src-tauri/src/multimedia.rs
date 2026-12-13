@@ -297,6 +297,7 @@ pub async fn open_local(
         .and_then(|name| name.to_str())
         .unwrap_or("media");
     Ok(MediaInfo {
+        track_url: None,
         key: uuid::Uuid::new_v4().to_string(),
         source: Source::Local {
             path: display_path(&path),

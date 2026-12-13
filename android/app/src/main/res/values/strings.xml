@@ -10,6 +10,14 @@
     <string name="link_label">Ссылка на медиа</string>
     <string name="paste">Вставить</string>
     <string name="analyze">Анализировать</string>
+    <string name="yandex_music">Яндекс Музыка</string>
+    <string name="track_details_only">Доступны только сведения о треке.</string>
+    <string name="track_details_unavailable">Сервис не предоставил сведения о треке.</string>
+    <string name="track_audio_unavailable">Сохранение аудио недоступно.</string>
+    <string name="open_track">Открыть в сервисе</string>
+    <string name="open_track_failed">Не удалось открыть трек в сервисе.</string>
+    <string name="track_link_error">Вставьте ссылку на отдельный трек.</string>
+    <string name="track_lookup_error">Не удалось получить сведения о треке.</string>
     <string name="open_file">Открыть медиафайл</string>
     <string name="source">Источник</string>
     <string name="local_file">Файл с телефона</string>

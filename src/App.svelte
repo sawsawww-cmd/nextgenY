@@ -2,6 +2,8 @@
   import { onMount, tick } from "svelte";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import mark from "../assets/nextgenY.svg";
+  import spotifyBlack from "../assets/spotify/drawable-nodpi/spotify_logo_black.png";
+  import spotifyWhite from "../assets/spotify/drawable-nodpi/spotify_logo_white.png";
   import ChannelCredit from "./components/ChannelCredit.svelte";
   import Editor from "./components/Editor.svelte";
   import History from "./components/History.svelte";
@@ -307,6 +309,8 @@
       // The native operation may have returned just before it received cancellation.
       if (analysisId !== id) return;
       media = next;
+      preview = undefined;
+      if (next.trackUrl) return;
       mode = available(restore?.mode ?? mode, next);
       options = defaultOptions(mode, settings, next);
       let suggested = next.title;
@@ -327,7 +331,6 @@
           options.audio = { ...remembered.audio, formatId: undefined, cover: false, tags: {} };
         }
       }
-      preview = undefined;
       void loadPreview(0);
       void loadCaps();
     } catch (error) {
@@ -570,7 +573,7 @@
   }
 
   async function create() {
-    if (!media || createBusy) return;
+    if (!media || media.trackUrl || createBusy) return;
     alert = null;
     createBusy = true;
     try {
@@ -584,6 +587,14 @@
     }
   }
 
+  async function openTrack(key: string) {
+    try {
+      await api.openTrack(key);
+    } catch (error) {
+      showError(asError(error));
+    }
+  }
+
   async function createBatch() {
     if (!selected.length || batchLoading) return;
     if (selected.length > 64) {
@@ -594,11 +605,16 @@
     batchCancel = false;
     const shared = snapshotOptions();
     const drafts: Draft[] = [];
+    let skipped = 0;
     try {
       for (const item of selected) {
         if (batchCancel) return;
         batchId = crypto.randomUUID();
         const info = await api.analyze(batchId, { kind: "remote", url: item.url });
+        if (info.trackUrl) {
+          skipped += 1;
+          continue;
+        }
         const local = defaultOptions(available(shared.mode, info), settings, info);
         if (local.mode === shared.mode) {
           local.container = shared.container;
@@ -610,8 +626,13 @@
         drafts.push({ mediaKey: info.key, options: local });
       }
       if (!batchCancel) {
+        const summary = skipped ? t("batchTrackSkipped") + " · " + skipped : "";
+        if (!drafts.length) {
+          message(summary);
+          return;
+        }
         await api.create(drafts);
-        message(t("added") + " · " + drafts.length);
+        message([t("added") + " · " + drafts.length, summary].filter(Boolean).join(". "));
         batchOpen = false;
         openQueue = true;
       }
@@ -906,7 +927,7 @@
           >
             <div class="source-caption">
               <label for="source-url">{t("link")}</label>
-              {#if hint}<span class="hint-source"><span></span>{hint}</span>{/if}
+              {#if hint}<span class="hint-source"><span></span>{hint === "Yandex Music" ? t("yandexMusic") : hint}</span>{/if}
             </div>
             <div class="source-controls">
               <div class="url-bar">
@@ -1117,11 +1138,32 @@
           </section>
         {/if}
 
-        {#if media}
+        {#if media?.trackUrl}
+          {@const track = media}
+          <section class="media-summary track-summary" aria-label={t("link")} aria-live="polite">
+            <div class="media-info">
+              {#if track.platform === "Spotify"}
+                <img class="spotify-logo dark-background" src={spotifyWhite} alt="Spotify" />
+                <img class="spotify-logo light-background" src={spotifyBlack} alt="Spotify" />
+              {:else}
+                <div class="source-name">{t("yandexMusic")}</div>
+              {/if}
+              {#if track.title}<h2 title={track.title}>{track.title}</h2>{/if}
+              {#if track.author}<p>{track.author}</p>{/if}
+              <div class="source-meta">
+                {t(track.title ? "trackDetailsOnly" : "trackDetailsUnavailable")}
+                {t("trackAudioUnavailable")}
+              </div>
+            </div>
+            <button class="secondary" type="button" onclick={() => openTrack(track.key)}>
+              {t("openTrack")}<Icon name="arrow-right" size={18} />
+            </button>
+          </section>
+        {:else if media}
           <MediaSummary {media} image={preview} {t} language={settings.language} />
         {/if}
 
-        {#if view === "download" || media}
+        {#if !media?.trackUrl && (view === "download" || media)}
           <nav class="mode-tabs" aria-label={t("target")}>
             {#each tabs as tab (tab.mode)}
               {#if tab.mode !== "subtitle" || media?.subtitles.length}
@@ -1144,7 +1186,7 @@
           </nav>
         {/if}
 
-        {#if media}
+        {#if media && !media.trackUrl}
           <Editor
             bind:options
             {media}
@@ -1162,7 +1204,7 @@
             previewStart={() => loadPreview(0, options.trim?.start)}
             switchMode={setMode}
           />
-        {:else if view === "download" && !loading}
+        {:else if !media && view === "download" && !loading}
           {#if settings.history && recent.length}
             <section class="recent">
               <div class="section-row">

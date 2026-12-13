@@ -24,6 +24,12 @@ const strings = {
   paste: ["Вставить", "Paste"],
   analyze: ["Анализировать", "Analyze"],
   analyzing: ["Анализируем ссылку", "Analyzing link"],
+  yandexMusic: ["Яндекс Музыка", "Yandex Music"],
+  trackDetailsOnly: ["Доступны только сведения о треке.", "Only track details are available."],
+  trackDetailsUnavailable: ["Сервис не предоставил сведения о треке.", "The service did not provide track details."],
+  trackAudioUnavailable: ["Сохранение аудио недоступно.", "Saving audio is unavailable."],
+  openTrack: ["Открыть в сервисе", "Open on the service"],
+  batchTrackSkipped: ["Пропущено ссылок со сведениями о треке", "Track links skipped"],
   probing: ["Читаем данные файла", "Reading the file"],
   cancel: ["Отменить", "Cancel"],
   clear: ["Очистить", "Clear"],
@@ -285,8 +291,12 @@ export const translator =
   (key) =>
     strings[key][language === "ru" ? 0 : 1];
 
-const errors: Record<string, [string, string]> = {
+const errors: Record<string, readonly [string, string]> = {
   invalidUrl: ["Введите корректную ссылку HTTP или HTTPS.", "Enter a valid HTTP or HTTPS link."],
+  trackLink: ["Вставьте ссылку на отдельный трек.", "Paste a link to an individual track."],
+  trackLookup: ["Не удалось получить сведения о треке.", "Could not retrieve track details."],
+  trackAudioUnavailable: strings.trackAudioUnavailable,
+  openTrackFailed: ["Не удалось открыть трек в сервисе.", "Could not open the track on the service."],
   unsupported: [
     "Источник не предоставляет поддерживаемый медиапоток.",
     "This source provides no supported media stream.",

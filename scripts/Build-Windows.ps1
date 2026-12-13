@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch] $Portable)
+param([switch] $Portable, [switch] $Online)
 $ErrorActionPreference = 'Stop'
 $env:PATHEXT = '.COM;.EXE;.BAT;.CMD'
 $project = Split-Path -Parent $PSScriptRoot
@@ -9,7 +9,11 @@ try {
     & npm.cmd ci --no-fund
     if ($LASTEXITCODE -ne 0) { throw 'npm ci failed.' }
     & (Join-Path $PSScriptRoot 'Prepare-Components.ps1')
-    & npm.cmd run tauri -- build --bundles nsis --ci -- --locked
+    $tauriArgs = @('build', '--bundles', 'nsis', '--ci')
+    if ($Online) {
+        $tauriArgs += @('--config', (Join-Path $project 'src-tauri\tauri.online.conf.json'))
+    }
+    & npm.cmd run tauri -- @tauriArgs -- --locked
     if ($LASTEXITCODE -ne 0) { throw 'Tauri build failed.' }
     & (Join-Path $PSScriptRoot 'Stage-Artifacts.ps1') -Portable:$Portable
 } finally {

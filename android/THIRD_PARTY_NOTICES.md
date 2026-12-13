@@ -10,5 +10,9 @@ The nextgenY source, native process supervisor and original artwork use the MIT 
 | FFmpeg and FFprobe 7.1.5 | GPL-3.0-or-later as configured. Built by this project with x264, LAME and OpenSSL from the exact sources listed in `native/sources.tsv`. [Build script](native/build-ffmpeg.sh) · [Source URLs and SHA-256](native/sources.tsv) |
 | x264, LAME and OpenSSL 3.5.10 | GPL, LGPL and Apache-2.0 respectively. The full accompanying notices are in the APK assets. [Source URLs and SHA-256](native/sources.tsv) |
 | Mozilla CA bundle from certifi 2026.11.20 | MPL-2.0. [Certifi release and source](https://pypi.org/project/certifi/2026.11.20/) |
+| jsoup 1.24.1 | MIT. [HTML parser source and license](https://jsoup.org/download) |
+| Desugared Java library for Android 2.1.5 | GPL with the Classpath Exception and accompanying notices. [Source and license](https://github.com/google/desugar_jdk_libs/tree/73170c345e6a762fc6a1f0301bb15218850023ef) |
 
 The `nextgenY-Android-sources.zip` release asset contains the source archives, compilation scripts, build configuration and checksums for the distributed FFmpeg and FFprobe executables. The release's source code download includes the application source.
+
+The Spotify logo is used for attribution of track details. [Spotify Design & Branding Guidelines](https://developer.spotify.com/documentation/design)

@@ -9,6 +9,14 @@
     <string name="link_label">Media link</string>
     <string name="paste">Paste</string>
     <string name="analyze">Analyze</string>
+    <string name="yandex_music">Yandex Music</string>
+    <string name="track_details_only">Only track details are available.</string>
+    <string name="track_details_unavailable">The service did not provide track details.</string>
+    <string name="track_audio_unavailable">Saving audio is unavailable.</string>
+    <string name="open_track">Open on the service</string>
+    <string name="open_track_failed">Could not open the track on the service.</string>
+    <string name="track_link_error">Paste a link to an individual track.</string>
+    <string name="track_lookup_error">Could not retrieve track details.</string>
     <string name="open_file">Open a media file</string>
     <string name="source">Source</string>
     <string name="local_file">File from this device</string>

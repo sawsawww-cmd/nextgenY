@@ -713,6 +713,34 @@ kbd {
   margin-bottom: 12px;
   animation: enter 200ms ease-out;
 }
+.track-summary {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 16px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.spotify-logo {
+  width: 84px;
+  height: auto;
+  margin-bottom: 9px;
+}
+.spotify-logo.light-background,
+.app-shell[data-theme="light"] .spotify-logo.dark-background {
+  display: none;
+}
+.app-shell[data-theme="light"] .spotify-logo.light-background {
+  display: block;
+}
+@media (prefers-color-scheme: light) {
+  .app-shell[data-theme="system"] .spotify-logo.dark-background {
+    display: none;
+  }
+  .app-shell[data-theme="system"] .spotify-logo.light-background {
+    display: block;
+  }
+}
 .media-poster {
   flex: none;
   width: clamp(132px, 17.6vw, 192px);

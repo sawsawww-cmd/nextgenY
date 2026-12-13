@@ -19,9 +19,10 @@ Desktop-тест открывает производственную сборк�
 npm run test:desktop
 $env:NEXTGENY_TEST_NATIVE_DIALOG = '1'
 $env:NEXTGENY_TEST_RECOVERY = '1'
+$env:NEXTGENY_TEST_MUSIC = '1'
 $env:NEXTGENY_MEASURE_WORKLOAD = '1'
 $env:NEXTGENY_PUBLIC_URL = 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4'
 npm run test:desktop -- "$env:LOCALAPPDATA\Programs\nextgenY\nextgeny.exe"
 ```
 
-Переменные включают нативный выбор папки, восстановление очереди после остановки приложения и отдельный сетевой сценарий. Пользовательская сборка запускается из готового EXE. [Playwright и WebView2](https://playwright.dev/docs/webview2)
+Переменные включают нативный выбор папки, восстановление очереди после остановки приложения, проверки публичных ссылок Spotify и Яндекс Музыки и скачивание открытого тестового ролика. Для Яндекс Музыки проверяются HTML со сведениями о треке и HTML без них. Пользовательская сборка запускается из готового EXE. [Playwright и WebView2](https://playwright.dev/docs/webview2)

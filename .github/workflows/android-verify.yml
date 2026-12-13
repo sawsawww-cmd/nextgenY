@@ -11,6 +11,14 @@ on:
         description: Expected APK SHA-256
         required: true
         type: string
+      previous_tag:
+        description: Published release to test upgrading from
+        default: v0.1.0
+        type: string
+      previous_sha256:
+        description: SHA-256 of that release's x86-64 APK
+        default: 0f4c6ed72fd5827f9dd44dfeaa29da2daf9f0d56155f22244ef60aaeab0b60da
+        type: string
 
 permissions:
   contents: write
@@ -35,6 +43,17 @@ jobs:
             -H "Accept: application/octet-stream" -H "X-GitHub-Api-Version: 2026-03-10" \
             "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/assets/$ASSET_ID" -o release-check.apk
           printf '%s  release-check.apk\n' "$APK_SHA" | sha256sum --check
+      - name: Download the previous signed APK
+        env:
+          PREVIOUS_TAG: ${{ inputs.previous_tag }}
+          PREVIOUS_SHA: ${{ inputs.previous_sha256 }}
+        run: |
+          [[ "$PREVIOUS_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$PREVIOUS_SHA" =~ ^[0-9a-f]{64}$ ]]
+          curl --fail --silent --show-error --location --retry 2 --max-time 120 \
+            --proto '=https' --proto-redir '=https' \
+            "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$PREVIOUS_TAG/nextgenY-Android-x86_64.apk" \
+            -o previous.apk
+          printf '%s  previous.apk\n' "$PREVIOUS_SHA" | sha256sum --check
       - name: Prepare Android test tools
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -50,4 +69,4 @@ jobs:
           arch: x86_64
           target: default
           emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -feature -Vulkan -memory 2048 -cores 2
-          script: bash tests/android/test-release.sh release-check.apk
+          script: bash tests/android/test-release.sh release-check.apk previous.apk

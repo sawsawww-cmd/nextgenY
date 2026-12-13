@@ -41,6 +41,7 @@ export const api = {
   writeClipboard: (value: string) => invoke("write_clipboard", { value }),
   file: (id: string, reveal: boolean) => invoke("open_output", { id, reveal }),
   folder: (path: string) => invoke("open_folder", { path }),
+  openTrack: (mediaKey: string) => invoke("open_track", { mediaKey }),
   existing: (ids: string[]) => invoke<string[]>("existing_outputs", { ids }),
   presets: () => invoke<Preset[]>("load_presets"),
   savePresets: (presets: Preset[]) => invoke("save_presets", { presets }),

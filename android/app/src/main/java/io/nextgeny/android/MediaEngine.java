@@ -57,6 +57,8 @@ final class MediaEngine {
 
     static final class Media {
         String url;
+        String trackUrl;
+        boolean spotifyTrack;
         Uri local;
         String title = "media";
         String author;
@@ -114,6 +116,18 @@ final class MediaEngine {
             url = MediaRules.httpUri(raw);
         } catch (IllegalArgumentException error) {
             throw new MediaFailure("invalidUrl");
+        }
+        URI track = MusicTrack.canonical(url);
+        if (track != null) {
+            MusicTrack.Result result = MusicTrack.lookup(track, job);
+            job.check();
+            Media media = new Media();
+            media.url = url.toString();
+            media.trackUrl = result.url().toString();
+            media.spotifyTrack = result.spotify();
+            media.title = result.details() == null ? "" : result.details().title();
+            media.author = result.details() == null ? null : result.details().artist();
+            return media;
         }
         runtime.initialize();
         Path work = work();
@@ -286,6 +300,7 @@ final class MediaEngine {
     }
 
     private static void validate(Media media, Options options) throws MediaFailure {
+        if (media.trackUrl != null) throw new MediaFailure("trackAudioUnavailable");
         boolean video = options.mode == Mode.VIDEO || options.mode == Mode.CLIP_VIDEO;
         boolean audio = options.mode == Mode.AUDIO || options.mode == Mode.CLIP_AUDIO;
         if ((video || options.mode == Mode.FRAME) && !media.video || audio && !media.audio) {

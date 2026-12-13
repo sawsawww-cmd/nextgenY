@@ -14,6 +14,9 @@ pub async fn prepare(
     mut options: Options,
     cancel: &CancellationToken,
 ) -> Result<TaskSpec> {
+    if info.track_url.is_some() {
+        return Err(AppError::new("trackAudioUnavailable"));
+    }
     if info.live && !matches!(options.mode, Mode::Thumbnail | Mode::Subtitle) {
         return Err(AppError::new("live"));
     }
@@ -87,6 +90,11 @@ pub async fn fetch(
 ) -> Result<Inputs> {
     if cancel.is_cancelled() {
         return Err(AppError::new("cancelled"));
+    }
+    if let Source::Remote { url } = &spec.source
+        && crate::validate::media_url(url).is_ok_and(|url| crate::music::is_catalog(&url))
+    {
+        return Err(AppError::new("trackAudioUnavailable"));
     }
     check_space(runtime.cache(), 4 * 1024 * 1024)?;
     let mut cover = None;

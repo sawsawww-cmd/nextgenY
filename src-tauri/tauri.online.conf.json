@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "resources": { "runtime/": null },
+    "windows": {
+      "nsis": { "installerHooks": "windows/online-runtime.nsh" }
+    }
+  }
+}

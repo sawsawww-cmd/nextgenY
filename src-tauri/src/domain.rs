@@ -94,6 +94,8 @@ pub struct MediaInfo {
     pub duration: Option<f64>,
     pub start_hint: Option<f64>,
     pub platform: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track_url: Option<String>,
     pub formats: Vec<MediaFormat>,
     pub thumbnails: Vec<Thumbnail>,
     pub subtitles: Vec<Subtitle>,

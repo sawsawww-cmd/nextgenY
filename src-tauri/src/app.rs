@@ -269,6 +269,12 @@ fn open_folder(path: PathBuf) -> Result<()> {
 }
 
 #[tauri::command]
+fn open_track(core: AppCore<'_>, media_key: String) -> Result<()> {
+    let url = core.track_url(&media_key)?;
+    open_path(Path::new(&url), false).map_err(|_| AppError::new("openTrackFailed"))
+}
+
+#[tauri::command]
 fn existing_outputs(core: AppCore<'_>, ids: Vec<String>) -> Result<Vec<String>> {
     if ids.len() > 1000 {
         return Err(AppError::new("invalidOptions"));
@@ -644,6 +650,7 @@ pub fn run() {
             write_clipboard,
             open_output,
             open_folder,
+            open_track,
             existing_outputs,
             load_presets,
             save_presets,

@@ -8,6 +8,7 @@ pub mod storage;
 pub mod validate;
 
 mod app;
+mod music;
 mod queue;
 
 pub fn run() {
