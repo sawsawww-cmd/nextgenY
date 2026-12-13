@@ -2,7 +2,6 @@
   "bundle": {
     "resources": { "runtime/": null },
     "windows": {
-      "webviewInstallMode": { "type": "embedBootstrapper", "silent": true },
       "nsis": { "installerHooks": "windows/online-runtime.nsh" }
     }
   }

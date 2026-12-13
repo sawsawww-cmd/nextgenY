@@ -9,10 +9,21 @@ $runtime = Join-Path $project 'src-tauri\runtime'
 $licenses = Join-Path $runtime 'licenses'
 New-Item -ItemType Directory -Path $cache,$licenses -Force | Out-Null
 
+function Get-Sha256([string] $File) {
+    $algorithm = [Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [IO.File]::OpenRead($File)
+        try { [BitConverter]::ToString($algorithm.ComputeHash($stream)).Replace('-', '') }
+        finally { $stream.Dispose() }
+    } finally {
+        $algorithm.Dispose()
+    }
+}
+
 function Get-VerifiedAsset($component) {
     $target = Join-Path $cache $component.file
     if (Test-Path -LiteralPath $target) {
-        if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -eq $component.sha256) {
+        if ((Get-Sha256 $target) -eq $component.sha256) {
             return $target
         }
     }
@@ -27,7 +38,7 @@ function Get-VerifiedAsset($component) {
                 -H 'X-GitHub-Api-Version: 2026-03-10' $component.apiUrl
         }
         if ($LASTEXITCODE -ne 0) { throw "Cannot download $($component.file)" }
-        if ((Get-FileHash -LiteralPath $partial -Algorithm SHA256).Hash -ne $component.sha256) {
+        if ((Get-Sha256 $partial) -ne $component.sha256) {
             throw "SHA-256 mismatch for $($component.file)"
         }
         Move-Item -LiteralPath $partial -Destination $target -Force
