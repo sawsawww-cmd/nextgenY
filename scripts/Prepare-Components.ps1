@@ -17,8 +17,15 @@ function Get-VerifiedAsset($component) {
         }
     }
     $partial = "$target.download"
+    $downloadArgs = @('--proto', '=https', '--proto-redir', '=https', '--fail', '--location',
+        '--silent', '--show-error', '--connect-timeout', '15', '--max-time', '300',
+        '--speed-limit', '1024', '--speed-time', '20', '--output', $partial)
     try {
-        & curl.exe --proto '=https' --proto-redir '=https' --fail --location --silent --show-error --connect-timeout 20 --max-time 300 --retry 2 $component.url --output $partial
+        & curl.exe @downloadArgs $component.url
+        if ($LASTEXITCODE -ne 0) {
+            & curl.exe @downloadArgs -H 'Accept: application/octet-stream' `
+                -H 'X-GitHub-Api-Version: 2026-03-10' $component.apiUrl
+        }
         if ($LASTEXITCODE -ne 0) { throw "Cannot download $($component.file)" }
         if ((Get-FileHash -LiteralPath $partial -Algorithm SHA256).Hash -ne $component.sha256) {
             throw "SHA-256 mismatch for $($component.file)"
