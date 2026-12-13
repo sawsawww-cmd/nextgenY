@@ -41,7 +41,9 @@ jobs:
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           avdmanager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
           image='system-images;android-35;google_apis;x86_64'
-          "$sdkmanager" --install "$image" emulator 'build-tools;36.0.0' 'platforms;android-36'
+          "$sdkmanager" --install "$image" emulator platform-tools 'build-tools;36.0.0' 'platforms;android-36'
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
           printf 'no\n' | "$avdmanager" create avd --force --name nextgeny-release --package "$image"
           "$ANDROID_HOME/emulator/emulator" -avd nextgeny-release -no-window -no-audio \
             -no-boot-anim -no-snapshot -gpu swiftshader_indirect >"$RUNNER_TEMP/emulator.log" 2>&1 &

@@ -2,6 +2,7 @@
 set -euo pipefail
 
 sdk="${ANDROID_HOME:?Set ANDROID_HOME}"
+export PATH="$sdk/platform-tools:$PATH"
 tools="$sdk/build-tools/36.0.0"
 platform="$sdk/platforms/android-36/android.jar"
 android_code="android/app/src/main/java/io/nextgeny/android"
