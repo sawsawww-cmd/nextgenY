@@ -339,6 +339,10 @@ try {
   assert(Math.abs(Number(probe(fragment.output.path).format.duration) - 2.25) < 0.17);
   completed("fragment editor, millisecond timecodes and media export");
 
+  if (await page.locator(".drawer-dismiss").isVisible()) {
+    await page.locator(".drawer").getByRole("button", { name: "Закрыть", exact: true }).click();
+    await page.locator(".drawer-dismiss").waitFor({ state: "hidden" });
+  }
   await page.locator(".mode-tabs").getByRole("button", { name: "Аудио", exact: true }).click();
   await page.getByLabel("Формат файла").selectOption("mp3");
   await page.getByLabel("Имя файла").fill("Тест аудио");
