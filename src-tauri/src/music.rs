@@ -1,18 +1,32 @@
-use crate::domain::{AppError, MediaInfo, Result, Source};
+use crate::domain::{AppError, MediaInfo, Result, Source, TrackAudio};
+use crate::{downloader, processes, runtime::Runtime, validate::media_url};
 use reqwest::{Client, header, redirect};
 use scraper::{Html, Selector};
 use serde::Deserialize;
-use std::time::Duration;
+use serde_json::Value;
+use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 use url::Url;
 
 const HTML_LIMIT: usize = 1024 * 1024;
 const OEMBED_LIMIT: usize = 64 * 1024;
+const MATCH_TIMEOUT: Duration = Duration::from_secs(55);
 
 #[derive(Clone, Copy, PartialEq)]
 enum Provider {
     Spotify,
     Yandex,
+    Lane,
+}
+
+impl Provider {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Spotify => "Spotify",
+            Self::Yandex => "Yandex Music",
+            Self::Lane => "Lane",
+        }
+    }
 }
 
 pub struct TrackLink {
@@ -24,6 +38,7 @@ pub struct TrackLink {
 struct Details {
     title: Option<String>,
     artist: Option<String>,
+    duration: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -39,6 +54,7 @@ fn provider(host: &str) -> Option<Provider> {
         "music.yandex.ru" | "music.yandex.by" | "music.yandex.kz" | "music.yandex.com" => {
             Some(Provider::Yandex)
         }
+        "share.sk-lane.com" => Some(Provider::Lane),
         _ => None,
     }
 }
@@ -80,6 +96,14 @@ fn track_path(url: &Url) -> Option<String> {
         {
             Some(format!("/{code}"))
         }
+        ("share.sk-lane.com", ["share", code])
+            if (1..=128).contains(&code.len())
+                && code
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-')) =>
+        {
+            Some(format!("/share/{code}"))
+        }
         (host, ["track", id]) if provider(host) == Some(Provider::Yandex) && yandex_id(id) => {
             Some(format!("/track/{id}"))
         }
@@ -116,7 +140,12 @@ impl TrackLink {
         Ok(Some(Self { provider, url }))
     }
 
-    pub async fn analyze(&self, source: Source, cancel: &CancellationToken) -> Result<MediaInfo> {
+    pub async fn analyze(
+        &self,
+        source: Source,
+        runtime: &Runtime,
+        cancel: &CancellationToken,
+    ) -> Result<MediaInfo> {
         let client = Client::builder()
             .https_only(true)
             .redirect(redirect::Policy::none())
@@ -124,75 +153,98 @@ impl TrackLink {
             .user_agent(concat!("nextgenY/", env!("CARGO_PKG_VERSION")))
             .build()
             .map_err(|_| AppError::new("trackLookup"))?;
-        let (platform, url, details) = tokio::select! {
+        let (url, details) = tokio::select! {
             biased;
             _ = cancel.cancelled() => return Err(AppError::new("cancelled")),
             result = self.lookup(&client) => result?,
         };
-        Ok(MediaInfo {
+        let mut info = MediaInfo {
             key: uuid::Uuid::new_v4().to_string(),
             source,
             id: None,
-            title: details.title.unwrap_or_default(),
-            author: details.artist,
+            title: details.title.clone().unwrap_or_default(),
+            author: details.artist.clone(),
             date: None,
-            duration: None,
+            duration: details.duration,
             start_hint: None,
-            platform: platform.into(),
+            platform: self.provider.name().into(),
             track_url: Some(url.to_string()),
+            track_audio: None,
             formats: vec![],
             thumbnails: vec![],
             subtitles: vec![],
             live: false,
-        })
+        };
+        if let Some((audio, media)) = find_audio(runtime, &details, cancel).await {
+            info.id = media.id;
+            info.duration = media.duration;
+            info.formats = media.formats;
+            info.track_audio = Some(audio);
+        }
+        if cancel.is_cancelled() {
+            return Err(AppError::new("cancelled"));
+        }
+        Ok(info)
     }
 
-    async fn lookup(&self, client: &Client) -> Result<(&'static str, Url, Details)> {
-        match self.provider {
-            Provider::Spotify => {
-                let short = self.url.host_str() == Some("spotify.link");
-                let mut endpoint = self.url.clone();
-                endpoint
-                    .set_host(Some("open.spotify.com"))
-                    .expect("static host");
-                endpoint.set_path("/oembed");
-                endpoint
-                    .query_pairs_mut()
-                    .append_pair("url", self.url.as_str());
-                let embed = read(client, endpoint, "application/json", OEMBED_LIMIT)
-                    .await
-                    .and_then(|body| serde_json::from_slice::<SpotifyEmbed>(&body).ok())
-                    .filter(|data| data.provider_name == "Spotify");
-                let url = if short {
-                    spotify_embed_track(
-                        &embed
-                            .as_ref()
-                            .ok_or_else(|| AppError::new("trackLookup"))?
-                            .html,
-                    )
-                    .ok_or_else(|| AppError::new("trackLink"))?
-                } else {
-                    self.url.clone()
-                };
-                let title = embed.and_then(|data| display_text(&data.title));
-                Ok((
-                    "Spotify",
-                    url,
-                    Details {
-                        title,
-                        artist: None,
-                    },
-                ))
-            }
-            Provider::Yandex => {
-                let details = read(client, self.url.clone(), "text/html", HTML_LIMIT)
-                    .await
-                    .and_then(|body| yandex_details(&String::from_utf8_lossy(&body), &self.url))
-                    .unwrap_or_default();
-                Ok(("Yandex Music", self.url.clone(), details))
-            }
+    async fn lookup(&self, client: &Client) -> Result<(Url, Details)> {
+        if self.provider == Provider::Spotify {
+            return spotify_lookup(client, &self.url).await;
         }
+        let details = read(client, self.url.clone(), "text/html", HTML_LIMIT)
+            .await
+            .and_then(|body| {
+                let html = String::from_utf8_lossy(&body);
+                match self.provider {
+                    Provider::Yandex => yandex_details(&html, &self.url),
+                    Provider::Lane => lane_details(&html, &self.url),
+                    Provider::Spotify => None,
+                }
+            })
+            .unwrap_or_default();
+        Ok((self.url.clone(), details))
     }
+}
+
+async fn spotify_lookup(client: &Client, shared: &Url) -> Result<(Url, Details)> {
+    let (url, oembed) = if shared.host_str() == Some("spotify.link") {
+        let oembed = spotify_oembed(client, shared)
+            .await
+            .ok_or_else(|| AppError::new("trackLookup"))?;
+        let url = spotify_embed_track(&oembed.html).ok_or_else(|| AppError::new("trackLink"))?;
+        (url, Some(oembed))
+    } else {
+        (shared.clone(), None)
+    };
+    let id = url.path().rsplit('/').next().expect("canonical track ID");
+    let mut page = url.clone();
+    page.set_path(&format!("/embed/track/{id}"));
+    if let Some(details) = read(client, page, "text/html", HTML_LIMIT)
+        .await
+        .and_then(|body| spotify_details(&String::from_utf8_lossy(&body), id))
+    {
+        return Ok((url, details));
+    }
+    let oembed = match oembed {
+        Some(embed) => Some(embed),
+        None => spotify_oembed(client, &url).await,
+    };
+    Ok((
+        url,
+        Details {
+            title: oembed.and_then(|embed| display_text(&embed.title)),
+            ..Details::default()
+        },
+    ))
+}
+
+async fn spotify_oembed(client: &Client, url: &Url) -> Option<SpotifyEmbed> {
+    let mut endpoint = Url::parse("https://open.spotify.com/oembed").expect("static endpoint");
+    endpoint.query_pairs_mut().append_pair("url", url.as_str());
+    read(client, endpoint, "application/json", OEMBED_LIMIT)
+        .await
+        .and_then(|body| serde_json::from_slice::<SpotifyEmbed>(&body).ok())
+        .filter(|data| data.provider_name == "Spotify")
 }
 
 async fn read(client: &Client, url: Url, media_type: &str, limit: usize) -> Option<Vec<u8>> {
@@ -232,7 +284,7 @@ async fn read(client: &Client, url: Url, media_type: &str, limit: usize) -> Opti
 fn spotify_embed_track(html: &str) -> Option<Url> {
     let document = Html::parse_fragment(html);
     let selector = Selector::parse("iframe[src]").expect("static selector");
-    let url = crate::validate::media_url(document.select(&selector).next()?.attr("src")?).ok()?;
+    let url = media_url(document.select(&selector).next()?.attr("src")?).ok()?;
     let id = url.path().strip_prefix("/embed/track/")?;
     if url.scheme() != "https"
         || url.host_str() != Some("open.spotify.com")
@@ -244,32 +296,330 @@ fn spotify_embed_track(html: &str) -> Option<Url> {
     Url::parse(&format!("https://open.spotify.com/track/{id}")).ok()
 }
 
+fn spotify_details(html: &str, id: &str) -> Option<Details> {
+    let document = Html::parse_document(html);
+    let selector =
+        Selector::parse("script#__NEXT_DATA__[type='application/json']").expect("static selector");
+    let data: Value =
+        serde_json::from_str(document.select(&selector).next()?.text().next()?).ok()?;
+    let entity = data.pointer("/props/pageProps/state/data/entity")?;
+    if entity["type"].as_str()? != "track" || entity["id"].as_str()? != id {
+        return None;
+    }
+    Some(Details {
+        title: Some(display_text(entity["name"].as_str()?)?),
+        artist: entity
+            .pointer("/artists/0/name")
+            .and_then(Value::as_str)
+            .and_then(display_text),
+        duration: entity["duration"]
+            .as_f64()
+            .and_then(|ms| seconds(ms / 1_000.0)),
+    })
+}
+
 fn yandex_details(html: &str, track: &Url) -> Option<Details> {
     let document = Html::parse_document(html);
-    let selector = Selector::parse("meta[property][content]").expect("static selector");
-    let tag = |property| {
-        document.select(&selector).find_map(|element| {
-            (element.attr("property") == Some(property))
-                .then(|| element.attr("content"))
-                .flatten()
-        })
-    };
-    let canonical = crate::validate::media_url(tag("og:url")?).ok()?;
+    let canonical = media_url(meta(&document, "og:url")?).ok()?;
     // Yandex can publish the canonical URL with HTTP and place tags after </head>.
-    if canonical.host_str().and_then(provider) != Some(Provider::Yandex)
+    if !same_yandex_track(&canonical, track) {
+        return None;
+    }
+    let title = display_text(meta(&document, "og:title")?)?;
+    let artist = meta(&document, "og:description")
+        .and_then(|description| description.split_once(" • "))
+        .and_then(|(artist, _)| display_text(artist));
+    let selector = Selector::parse("script[type='application/ld+json']").expect("static selector");
+    let recording = document.select(&selector).take(16).find_map(|element| {
+        let data: Value = serde_json::from_str(element.text().next()?).ok()?;
+        let url = media_url(data["url"].as_str()?).ok()?;
+        (data["@type"].as_str() == Some("MusicRecording") && same_yandex_track(&url, track))
+            .then_some(data)
+    });
+    Some(Details {
+        title: Some(title),
+        artist: recording
+            .as_ref()
+            .and_then(|track| {
+                track
+                    .pointer("/byArtist/name")
+                    .or_else(|| track.pointer("/byArtist/0/name"))
+            })
+            .and_then(Value::as_str)
+            .and_then(display_text)
+            .or(artist),
+        duration: recording
+            .as_ref()
+            .and_then(|track| track["duration"].as_str())
+            .and_then(iso_duration),
+    })
+}
+
+fn same_yandex_track(url: &Url, track: &Url) -> bool {
+    url.host_str().and_then(provider) == Some(Provider::Yandex)
+        && url.port().is_none()
+        && track_path(url)
+            .is_some_and(|path| path.rsplit('/').next() == track.path().rsplit('/').next())
+}
+
+fn lane_details(html: &str, track: &Url) -> Option<Details> {
+    let document = Html::parse_document(html);
+    let canonical = media_url(meta(&document, "og:url")?).ok()?;
+    if canonical.scheme() != "https"
+        || canonical.host_str() != track.host_str()
         || canonical.port().is_some()
-        || track_path(&canonical)?.rsplit('/').next() != track.path().rsplit('/').next()
+        || track_path(&canonical).as_deref() != Some(track.path())
     {
         return None;
     }
-    let title = display_text(tag("og:title")?)?;
-    let artist = tag("og:description")
-        .and_then(|description| description.split_once(" • "))
-        .and_then(|(artist, _)| display_text(artist));
     Some(Details {
-        title: Some(title),
-        artist,
+        title: Some(display_text(meta(&document, "og:title")?)?),
+        artist: meta(&document, "og:description").and_then(display_text),
+        duration: None,
     })
+}
+
+fn meta<'a>(document: &'a Html, property: &str) -> Option<&'a str> {
+    let selector = Selector::parse("meta[property][content]").expect("static selector");
+    document.select(&selector).find_map(|element| {
+        (element.attr("property") == Some(property))
+            .then(|| element.attr("content"))
+            .flatten()
+    })
+}
+
+fn iso_duration(value: &str) -> Option<f64> {
+    let mut rest = value.strip_prefix("PT")?;
+    let mut total = 0.0;
+    for (suffix, unit) in [('H', 3600.0), ('M', 60.0), ('S', 1.0)] {
+        if let Some((amount, tail)) = rest.split_once(suffix) {
+            let amount = amount.parse::<f64>().ok()?;
+            if !amount.is_finite() || amount < 0.0 {
+                return None;
+            }
+            total += amount * unit;
+            rest = tail;
+        }
+    }
+    rest.is_empty().then(|| seconds(total)).flatten()
+}
+
+fn seconds(value: f64) -> Option<f64> {
+    (value.is_finite() && value > 0.0).then_some(value)
+}
+
+#[derive(Clone, Copy)]
+enum AudioPlatform {
+    SoundCloud,
+    YouTube,
+}
+
+impl AudioPlatform {
+    fn search_prefix(self) -> &'static str {
+        match self {
+            Self::SoundCloud => "scsearch8:",
+            Self::YouTube => "ytsearch8:",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::SoundCloud => "SoundCloud",
+            Self::YouTube => "YouTube",
+        }
+    }
+
+    fn url(self, entry: &Value) -> Option<Url> {
+        match self {
+            Self::SoundCloud => {
+                let mut url = media_url(entry["webpage_url"].as_str()?).ok()?;
+                let segments: Vec<_> = url.path().trim_end_matches('/').split('/').collect();
+                if url.scheme() != "https"
+                    || url.host_str() != Some("soundcloud.com")
+                    || url.port().is_some()
+                    || segments.len() != 3
+                    || !segments[1..].iter().all(|slug| {
+                        (1..=128).contains(&slug.len())
+                            && slug.bytes().all(|byte| {
+                                byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_')
+                            })
+                    })
+                {
+                    return None;
+                }
+                url.set_query(None);
+                url.set_fragment(None);
+                Some(url)
+            }
+            Self::YouTube => {
+                let id = entry["id"].as_str()?;
+                if id.len() != 11
+                    || !id
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+                {
+                    return None;
+                }
+                Url::parse(&format!("https://www.youtube.com/watch?v={id}")).ok()
+            }
+        }
+    }
+}
+
+async fn find_audio(
+    runtime: &Runtime,
+    details: &Details,
+    cancel: &CancellationToken,
+) -> Option<(TrackAudio, MediaInfo)> {
+    let title = details.title.as_deref()?;
+    let artist = details.artist.as_deref()?.split(", ").next()?;
+    let normal_title = normalized(title);
+    let normal_artist = normalized(artist);
+    if normal_title.is_empty() || normal_artist.is_empty() {
+        return None;
+    }
+    let deadline = Instant::now() + MATCH_TIMEOUT;
+    let matches = |data: &Value| matches_recording(&normal_title, &normal_artist, data);
+    for platform in [AudioPlatform::SoundCloud, AudioPlatform::YouTube] {
+        let query = format!("{}{artist} {title}", platform.search_prefix());
+        let Some(search) =
+            engine_json(runtime, &query, &["--flat-playlist"], deadline, cancel).await
+        else {
+            continue;
+        };
+        let Some(entries) = search["entries"].as_array() else {
+            continue;
+        };
+        let mut candidates: Vec<_> = entries
+            .iter()
+            .take(8)
+            .filter_map(|entry| {
+                let duration = seconds(entry["duration"].as_f64()?)?;
+                if !matches(entry) || !close_duration(details.duration, duration) {
+                    return None;
+                }
+                Some((platform.url(entry)?, duration))
+            })
+            .collect();
+        if let Some(expected) = details.duration {
+            candidates.sort_by(|left, right| {
+                (left.1 - expected)
+                    .abs()
+                    .total_cmp(&(right.1 - expected).abs())
+            });
+        }
+        for (url, duration) in candidates.into_iter().take(2) {
+            let Some(data) =
+                engine_json(runtime, url.as_str(), &["--no-playlist"], deadline, cancel).await
+            else {
+                continue;
+            };
+            if !data["extractor_key"]
+                .as_str()
+                .is_some_and(|key| key.eq_ignore_ascii_case(platform.label()))
+                || !matches(&data)
+            {
+                continue;
+            }
+            let Ok(mut media) = downloader::parse_media(&data, url.as_str()) else {
+                continue;
+            };
+            if media.live
+                || !media.duration.is_some_and(|actual| {
+                    close_duration(Some(duration), actual)
+                        && close_duration(details.duration, actual)
+                })
+            {
+                continue;
+            }
+            media
+                .formats
+                .retain(|format| format.audio_codec.is_some() && !format.id.ends_with("_preview"));
+            if !media.formats.is_empty() {
+                return Some((
+                    TrackAudio {
+                        url: url.into(),
+                        platform: platform.label().into(),
+                    },
+                    media,
+                ));
+            }
+        }
+    }
+    None
+}
+
+async fn engine_json(
+    runtime: &Runtime,
+    input: &str,
+    args: &[&str],
+    deadline: Instant,
+    cancel: &CancellationToken,
+) -> Option<Value> {
+    let remaining = deadline.checked_duration_since(Instant::now())?;
+    if cancel.is_cancelled() {
+        return None;
+    }
+    let mut cmd = runtime.downloader(9, 0).ok()?;
+    cmd.args(["--dump-single-json", "--skip-download"])
+        .args(args)
+        .args(["--", input]);
+    let bytes = processes::capture(
+        &mut cmd,
+        cancel,
+        remaining.min(Duration::from_secs(16)),
+        12 * 1024 * 1024,
+    )
+    .await
+    .ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
+fn normalized(value: &str) -> String {
+    value
+        .split(|ch: char| !ch.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_lowercase)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn matches_recording(title: &str, artist: &str, entry: &Value) -> bool {
+    let Some(candidate) = downloader::clean(&entry["title"], 500).map(|value| normalized(&value))
+    else {
+        return false;
+    };
+    let matches = |base: &str| {
+        candidate == base
+            || candidate.strip_prefix(base).is_some_and(|suffix| {
+                matches!(
+                    suffix,
+                    " official audio"
+                        | " audio"
+                        | " official video"
+                        | " official music video"
+                        | " lyric video"
+                        | " lyrics"
+                        | " no copyright music"
+                )
+            })
+    };
+    matches(&format!("{artist} {title}"))
+        || matches(&format!("{title} {artist}"))
+        || matches(title)
+            && ["artist", "channel", "uploader"].iter().any(|key| {
+                downloader::clean(&entry[key], 300).is_some_and(|name| {
+                    let name = normalized(&name);
+                    name == artist
+                        || name
+                            .strip_prefix(artist)
+                            .is_some_and(|suffix| matches!(suffix, " topic" | " official"))
+                })
+            })
+}
+
+fn close_duration(expected: Option<f64>, actual: f64) -> bool {
+    expected.is_none_or(|expected| (expected - actual).abs() <= (expected * 0.04).clamp(4.0, 12.0))
 }
 
 fn display_text(value: &str) -> Option<String> {
@@ -305,8 +655,17 @@ mod tests {
                 .as_str(),
             "https://music.yandex.ru/album/419460/track/71263",
         );
+        assert_eq!(
+            parse("https://share.sk-lane.com/share/Example_123?region=ru")
+                .unwrap()
+                .unwrap()
+                .url
+                .as_str(),
+            "https://share.sk-lane.com/share/Example_123",
+        );
         assert!(parse("https://open.spotify.com/playlist/11dFghVXANMlKmJXsNCbNl").is_err());
         assert!(parse("https://music.yandex.ru:8080/track/71263").is_err());
+        assert!(parse("https://share.sk-lane.com/share/other%2Ftrack").is_err());
         assert!(
             parse("https://music.yandex.ru.example.org/track/71263")
                 .unwrap()
@@ -323,14 +682,73 @@ mod tests {
             <meta content='Gimme &amp; Shelter' property='og:title'>
             <meta property='og:description' content='The Rolling Stones • Трек • 1971'>
             <meta property='og:url' content='http://music.yandex.ru/track/71263'>
+            <script type='application/ld+json'>{"@type":"MusicRecording",
+                "url":"https://music.yandex.ru/album/419460/track/71263", "duration":"PT4M30S",
+                "byArtist":{"name":"The Rolling Stones"}}</script>
             </body></html>"#;
         let details = yandex_details(markup, &track).unwrap();
         assert_eq!(details.title.as_deref(), Some("Gimme & Shelter"));
         assert_eq!(details.artist.as_deref(), Some("The Rolling Stones"));
+        assert_eq!(details.duration, Some(270.0));
         assert!(yandex_details("<html><title>Яндекс Музыка</title></html>", &track).is_none());
         assert!(yandex_details(&markup.replace("/track/71263", "/track/999"), &track).is_none());
         assert!(
             yandex_details(&markup.replace("music.yandex.ru", "example.org"), &track).is_none()
+        );
+    }
+
+    #[test]
+    fn spotify_and_lane_read_only_metadata_for_the_requested_track() {
+        let spotify = r#"<script id='__NEXT_DATA__' type='application/json'>
+            {"props":{"pageProps":{"state":{"data":{"entity":{"type":"track","id":"example",
+            "name":"Demo", "artists":[{"name":"Artist"}],"duration":123456}}}}}}</script>"#;
+        let details = spotify_details(spotify, "example").unwrap();
+        assert_eq!(details.title.as_deref(), Some("Demo"));
+        assert_eq!(details.artist.as_deref(), Some("Artist"));
+        assert_eq!(details.duration, Some(123.456));
+        assert!(spotify_details(spotify, "different").is_none());
+
+        let url = Url::parse("https://share.sk-lane.com/share/example").unwrap();
+        let lane = r#"<meta property='og:url' content='https://share.sk-lane.com/share/example'>
+            <meta property='og:title' content='Demo &amp; Song'><meta property='og:description' content='Artist'>"#;
+        let details = lane_details(lane, &url).unwrap();
+        assert_eq!(details.title.as_deref(), Some("Demo & Song"));
+        assert_eq!(details.artist.as_deref(), Some("Artist"));
+        assert!(lane_details(&lane.replace("/example'", "/other'"), &url).is_none());
+    }
+
+    #[test]
+    fn accepts_credited_recordings_and_rejects_different_versions() {
+        let title = normalized("Тест & Audio");
+        let artist = normalized("Artist Name");
+        let matches = |entry| matches_recording(&title, &artist, &entry);
+        assert!(matches(
+            serde_json::json!({"title":"Artist Name - Тест & Audio (Official Audio)"})
+        ));
+        assert!(matches(
+            serde_json::json!({"title":"Тест & Audio", "channel":"Artist Name - Topic"})
+        ));
+        assert!(!matches(
+            serde_json::json!({"title":"Тест & Audio", "uploader":"Cover Artist"})
+        ));
+        assert!(!matches(
+            serde_json::json!({"title":"Artist Name - Тест & Audio (Live)"})
+        ));
+        assert!(close_duration(Some(125.0), 127.0));
+        assert!(!close_duration(Some(125.0), 30.0));
+        assert!(
+            AudioPlatform::SoundCloud
+                .url(&serde_json::json!({
+                    "webpage_url": "https://soundcloud.com/artist/track?tracking=1"
+                }))
+                .is_some_and(|url| url.as_str() == "https://soundcloud.com/artist/track")
+        );
+        assert!(
+            AudioPlatform::SoundCloud
+                .url(&serde_json::json!({
+                    "webpage_url": "https://soundcloud.com.example.org/artist/track"
+                }))
+                .is_none()
         );
     }
 }

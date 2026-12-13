@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.2
+
+- Added audio downloads and clips for individual Spotify, Yandex Music and Lane track links on Windows and Android. nextgenY uses public track metadata to find an available recording on SoundCloud or YouTube.
+- Added the matched audio source and a link to check it on each downloadable track card. The Windows batch downloader now queues matched tracks and skips tracks without available audio.
+- Updated the Android version code to 3 and retained the existing signing certificate.
+- Packaged the Windows installer, both signed Android APKs, source archives and SHA-256 checksums.
+
 ## 0.1.1
 
 - Added Spotify track details through the official oEmbed API, including short links to tracks, on Windows and Android.

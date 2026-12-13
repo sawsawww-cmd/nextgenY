@@ -26,6 +26,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 final class MediaEngine {
@@ -58,7 +59,8 @@ final class MediaEngine {
     static final class Media {
         String url;
         String trackUrl;
-        boolean spotifyTrack;
+        MusicTrack.Provider trackProvider;
+        MusicTrack.Audio trackAudio;
         Uri local;
         String title = "media";
         String author;
@@ -119,15 +121,7 @@ final class MediaEngine {
         }
         URI track = MusicTrack.canonical(url);
         if (track != null) {
-            MusicTrack.Result result = MusicTrack.lookup(track, job);
-            job.check();
-            Media media = new Media();
-            media.url = url.toString();
-            media.trackUrl = result.url().toString();
-            media.spotifyTrack = result.spotify();
-            media.title = result.details() == null ? "" : result.details().title();
-            media.author = result.details() == null ? null : result.details().artist();
-            return media;
+            return analyzeTrack(url, MusicTrack.lookup(track, job), job);
         }
         runtime.initialize();
         Path work = work();
@@ -136,33 +130,7 @@ final class MediaEngine {
                     "--no-warnings", "--playlist-end", "1"));
             String output = extractor(url.toString(), args, work, job, TIMEOUT, null);
             JSONObject json = new JSONObject(output.trim());
-            if (json.has("entries")) throw new MediaFailure("playlist");
-            if (json.optBoolean("has_drm")) throw new MediaFailure("access");
-
-            Media media = new Media();
-            media.url = url.toString();
-            media.title = json.optString("title", "media");
-            media.author = text(json, "uploader");
-            if (media.author == null) media.author = text(json, "channel");
-            media.duration = positive(json.optDouble("duration", 0));
-            media.thumbnail = text(json, "thumbnail");
-            JSONArray rows = json.optJSONArray("formats");
-            if (rows != null) {
-                for (int i = 0; i < rows.length() && i < 240; i++) {
-                    JSONObject row = rows.optJSONObject(i);
-                    if (row != null) addFormat(media, row);
-                }
-            }
-            if (media.formats.isEmpty()) addFormat(media, json);
-            media.formats.sort(Comparator.comparingInt((Format item) -> item.height)
-                    .thenComparingDouble(item -> item.fps).reversed());
-            for (Format item : media.formats) {
-                if (item.video && item.width > 0 && item.height > 0) {
-                    media.width = item.width;
-                    media.height = item.height;
-                    break;
-                }
-            }
+            Media media = remoteDetails(url, json);
             if (media.duration <= 0 && "Generic".equalsIgnoreCase(json.optString("extractor_key"))
                     && (media.video || media.audio) && url.getPath() != null
                     && url.getPath().matches("(?i).*\\.(mp4|mkv|mov|webm|m4a|mp3|wav|flac|ogg)$")) {
@@ -183,6 +151,100 @@ final class MediaEngine {
             return media;
         } finally {
             EngineRuntime.deleteTree(work);
+        }
+    }
+
+    private static Media remoteDetails(URI url, JSONObject json) throws MediaFailure {
+        if (json.has("entries")) throw new MediaFailure("playlist");
+        if (json.optBoolean("has_drm")) throw new MediaFailure("access");
+        Media media = new Media();
+        media.url = url.toString();
+        media.title = json.optString("title", "media");
+        media.author = text(json, "uploader");
+        if (media.author == null) media.author = text(json, "channel");
+        media.duration = positive(json.optDouble("duration", 0));
+        media.thumbnail = text(json, "thumbnail");
+        JSONArray rows = json.optJSONArray("formats");
+        if (rows != null) {
+            for (int i = 0; i < rows.length() && i < 240; i++) {
+                JSONObject row = rows.optJSONObject(i);
+                if (row != null) addFormat(media, row);
+            }
+        }
+        if (media.formats.isEmpty()) addFormat(media, json);
+        media.formats.sort(Comparator.comparingInt((Format item) -> item.height)
+                .thenComparingDouble(item -> item.fps).reversed());
+        for (Format item : media.formats) {
+            if (item.video && item.width > 0 && item.height > 0) {
+                media.width = item.width;
+                media.height = item.height;
+                break;
+            }
+        }
+        return media;
+    }
+
+    private Media analyzeTrack(URI original, MusicTrack.Result track, ProcessRunner.Job job) throws Exception {
+        job.check();
+        MusicTrack.Details details = track.details();
+        Media media = new Media();
+        media.url = original.toString();
+        media.trackUrl = track.url().toString();
+        media.trackProvider = track.provider();
+        media.title = details == null ? "" : details.title();
+        media.author = details == null ? null : details.artist();
+        media.duration = details == null ? 0 : details.duration();
+        if (!MusicTrack.searchable(details)) return media;
+
+        runtime.initialize();
+        Path work = work();
+        try {
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(55);
+            for (MusicTrack.AudioProvider provider : MusicTrack.AudioProvider.values()) {
+                String query = provider.searchPrefix + MusicTrack.primaryArtist(details) + " " + details.title();
+                JSONObject search = musicJson(query, true, work, job, deadline);
+                if (search == null) continue;
+                List<MusicTrack.Candidate> candidates = MusicTrack.candidates(provider, details, search);
+                for (int i = 0; i < Math.min(2, candidates.size()); i++) {
+                    MusicTrack.Candidate candidate = candidates.get(i);
+                    JSONObject json = musicJson(candidate.url().toString(), false, work, job, deadline);
+                    if (json == null || !provider.label.equalsIgnoreCase(json.optString("extractor_key"))
+                            || json.has("entries") || json.optBoolean("has_drm") || json.optBoolean("is_live")
+                            || "is_live".equals(json.optString("live_status")) || !MusicTrack.matches(details, json)) continue;
+                    Media source = remoteDetails(candidate.url(), json);
+                    if (!MusicTrack.closeDuration(candidate.duration(), source.duration)
+                            || !MusicTrack.closeDuration(details.duration(), source.duration)) continue;
+                    source.formats.removeIf(format -> !format.audio || format.id.endsWith("_preview"));
+                    if (source.formats.isEmpty()) continue;
+                    media.trackAudio = new MusicTrack.Audio(candidate.url(), provider);
+                    media.duration = source.duration;
+                    media.formats.addAll(source.formats);
+                    media.audio = true;
+                    job.check();
+                    return media;
+                }
+            }
+            job.check();
+            return media;
+        } finally {
+            EngineRuntime.deleteTree(work);
+        }
+    }
+
+    private JSONObject musicJson(String input, boolean search, Path work, ProcessRunner.Job job, long deadline)
+            throws MediaFailure {
+        job.check();
+        long remaining = deadline - System.nanoTime();
+        if (remaining <= 0) return null;
+        int timeout = (int) Math.min(16, TimeUnit.NANOSECONDS.toSeconds(remaining) + 1);
+        List<String> args = new ArrayList<>(List.of("--dump-single-json", "--skip-download", "--no-warnings",
+                "--socket-timeout", "9", "--retries", "0", "--extractor-retries", "0"));
+        if (search) args.add("--flat-playlist");
+        try {
+            return new JSONObject(extractor(input, args, work, job, timeout, null).trim());
+        } catch (Exception error) {
+            job.check();
+            return null;
         }
     }
 
@@ -278,7 +340,8 @@ final class MediaEngine {
                     Format stream = audioOutput ? bestAudio(media.formats) : selectedVideo(media, options.quality);
                     String selector = stream != null ? stream.id
                             : audioOutput ? "bestaudio/best" : "best";
-                    video = download(media.url, selector, "source", work, job, progress, Stage.DOWNLOAD);
+                    String source = media.trackAudio == null ? media.url : media.trackAudio.url().toString();
+                    video = download(source, selector, "source", work, job, progress, Stage.DOWNLOAD);
                     if (!audioOutput && options.mode != Mode.FRAME && stream != null && !stream.audio) {
                         Format chosen = bestAudio(media.formats);
                         if (chosen != null && !chosen.video) {
@@ -300,9 +363,11 @@ final class MediaEngine {
     }
 
     private static void validate(Media media, Options options) throws MediaFailure {
-        if (media.trackUrl != null) throw new MediaFailure("trackAudioUnavailable");
         boolean video = options.mode == Mode.VIDEO || options.mode == Mode.CLIP_VIDEO;
         boolean audio = options.mode == Mode.AUDIO || options.mode == Mode.CLIP_AUDIO;
+        if (media.trackUrl != null && (!audio || media.trackAudio == null)) {
+            throw new MediaFailure("trackAudioUnavailable");
+        }
         if ((video || options.mode == Mode.FRAME) && !media.video || audio && !media.audio) {
             throw new MediaFailure("format");
         }

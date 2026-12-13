@@ -84,6 +84,13 @@ pub struct Subtitle {
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct TrackAudio {
+    pub url: String,
+    pub platform: String,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct MediaInfo {
     pub key: String,
     pub source: Source,
@@ -96,6 +103,8 @@ pub struct MediaInfo {
     pub platform: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub track_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub track_audio: Option<TrackAudio>,
     pub formats: Vec<MediaFormat>,
     pub thumbnails: Vec<Thumbnail>,
     pub subtitles: Vec<Subtitle>,

@@ -14,9 +14,13 @@ pub async fn prepare(
     mut options: Options,
     cancel: &CancellationToken,
 ) -> Result<TaskSpec> {
-    if info.track_url.is_some() {
-        return Err(AppError::new("trackAudioUnavailable"));
-    }
+    let source = match (&info.track_url, &info.track_audio) {
+        (Some(_), Some(audio)) if options.mode.audio() => Source::Remote {
+            url: audio.url.clone(),
+        },
+        (Some(_), _) => return Err(AppError::new("trackAudioUnavailable")),
+        _ => info.source.clone(),
+    };
     if info.live && !matches!(options.mode, Mode::Thumbnail | Mode::Subtitle) {
         return Err(AppError::new("live"));
     }
@@ -56,7 +60,7 @@ pub async fn prepare(
         check_space(&folder, estimated.unwrap_or(4 * 1024 * 1024))?;
     }
     let spec = TaskSpec {
-        source: info.source.clone(),
+        source,
         title: info.title.clone(),
         platform: info.platform.clone(),
         duration: info.duration,

@@ -5,12 +5,20 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      asset_id:
+        description: Draft release Windows installer asset ID, or leave blank to build
+        type: string
+      sha256:
+        description: SHA-256 of the draft installer
+        type: string
 
 permissions:
   contents: read
 
 jobs:
   verify-and-build:
+    if: github.event_name != 'workflow_dispatch' || inputs.asset_id == ''
     runs-on: windows-2025
     timeout-minutes: 45
     env:
@@ -55,4 +63,42 @@ jobs:
             artifacts/nextgenY-Portable-x64.zip
             artifacts/SHA256SUMS.txt
             artifacts/dependency-licenses.json
+
+  verify-release-installer:
+    if: github.event_name == 'workflow_dispatch' && inputs.asset_id != ''
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Install and remove the draft Windows release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ASSET_ID: ${{ inputs.asset_id }}
+          SETUP_SHA: ${{ inputs.sha256 }}
+        run: |
+          if ($env:ASSET_ID -notmatch '^[0-9]+$' -or $env:SETUP_SHA -notmatch '^[a-f0-9]{64}$') {
+            throw 'A draft asset ID and SHA-256 are required.'
+          }
+          $setup = Join-Path $env:RUNNER_TEMP 'nextgenY-Setup.exe'
+          $target = Join-Path $env:RUNNER_TEMP 'nextgenY-install'
+          $asset = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/releases/assets/$env:ASSET_ID"
+          curl.exe --fail --silent --show-error --location --retry 2 --max-time 120 `
+            --proto '=https' --proto-redir '=https' -H "Authorization: Bearer $env:GH_TOKEN" `
+            -H 'Accept: application/octet-stream' -H 'X-GitHub-Api-Version: 2026-03-10' `
+            -o $setup $asset
+          if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $setup).Hash -ne $env:SETUP_SHA) {
+            throw 'Draft installer download or checksum verification failed.'
+          }
+          $install = Start-Process -FilePath $setup -ArgumentList '/S', "/D=$target" -WindowStyle Hidden -PassThru -Wait
+          if ($install.ExitCode -ne 0 -or !(Test-Path -LiteralPath "$target/nextgeny.exe")) { throw 'Installation failed.' }
+          foreach ($engine in 'yt-dlp', 'ffmpeg', 'ffprobe', 'deno') {
+            $flag = if ($engine -in 'ffmpeg', 'ffprobe') { '-version' } else { '--version' }
+            & "$target/runtime/$engine.exe" $flag | Select-Object -First 1
+            if ($LASTEXITCODE) { throw "The installed $engine executable did not run." }
+          }
+          $uninstall = Start-Process -FilePath "$target/uninstall.exe" -ArgumentList '/S' -WindowStyle Hidden -PassThru -Wait
+          if ($uninstall.ExitCode -ne 0 -or (Test-Path -LiteralPath "$target/nextgeny.exe") `
+              -or (Test-Path -LiteralPath "$target/runtime/yt-dlp.exe")) { throw 'Uninstallation failed.' }
           if-no-files-found: error

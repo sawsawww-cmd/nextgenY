@@ -93,6 +93,7 @@
   const t = $derived(translator(settings.language));
   const validLinks = $derived(links(raw));
   const hint = $derived(validLinks[0] ? platformHint(validLinks[0]) : null);
+  const trackMissingAudio = $derived(!!(media?.trackUrl && !media.trackAudio));
   const active = $derived(queue.tasks.filter((task) => activeStages.includes(task.stage)));
   const progress = $derived(aggregate(active));
   const recent = $derived(
@@ -310,8 +311,8 @@
       if (analysisId !== id) return;
       media = next;
       preview = undefined;
-      if (next.trackUrl) return;
-      mode = available(restore?.mode ?? mode, next);
+      if (next.trackUrl && !next.trackAudio) return;
+      mode = available(restore?.mode ?? (next.trackAudio ? "audio" : mode), next);
       options = defaultOptions(mode, settings, next);
       let suggested = next.title;
       try {
@@ -331,7 +332,7 @@
           options.audio = { ...remembered.audio, formatId: undefined, cover: false, tags: {} };
         }
       }
-      void loadPreview(0);
+      if (!next.trackUrl) void loadPreview(0);
       void loadCaps();
     } catch (error) {
       if (analysisId === id && asError(error).code !== "cancelled") analysisError = asError(error);
@@ -352,6 +353,7 @@
   }
 
   function canUse(mode: Mode, item: MediaInfo): boolean {
+    if (item.trackUrl && (!item.trackAudio || !isAudio(mode))) return false;
     if (mode === "thumbnail") return item.thumbnails.length > 0;
     if (mode === "subtitle") return item.subtitles.length > 0;
     if (isClip(mode) && !item.duration) return false;
@@ -573,7 +575,7 @@
   }
 
   async function create() {
-    if (!media || media.trackUrl || createBusy) return;
+    if (!media || trackMissingAudio || createBusy) return;
     alert = null;
     createBusy = true;
     try {
@@ -587,9 +589,9 @@
     }
   }
 
-  async function openTrack(key: string) {
+  async function openTrack(key: string, audio = false) {
     try {
-      await api.openTrack(key);
+      await api.openTrack(key, audio);
     } catch (error) {
       showError(asError(error));
     }
@@ -611,7 +613,7 @@
         if (batchCancel) return;
         batchId = crypto.randomUUID();
         const info = await api.analyze(batchId, { kind: "remote", url: item.url });
-        if (info.trackUrl) {
+        if (info.trackUrl && !info.trackAudio) {
           skipped += 1;
           continue;
         }
@@ -1146,27 +1148,41 @@
                 <img class="spotify-logo dark-background" src={spotifyWhite} alt="Spotify" />
                 <img class="spotify-logo light-background" src={spotifyBlack} alt="Spotify" />
               {:else}
-                <div class="source-name">{t("yandexMusic")}</div>
+                <div class="source-name">
+                  {track.platform === "Yandex Music" ? t("yandexMusic") : track.platform}
+                </div>
               {/if}
               {#if track.title}<h2 title={track.title}>{track.title}</h2>{/if}
               {#if track.author}<p>{track.author}</p>{/if}
               <div class="source-meta">
-                {t(track.title ? "trackDetailsOnly" : "trackDetailsUnavailable")}
-                {t("trackAudioUnavailable")}
+                {#if track.trackAudio}
+                  {t("trackAudioSource")} {track.trackAudio.platform}{track.duration
+                    ? " · " + time(track.duration)
+                    : ""}
+                {:else}
+                  {t(track.title ? "trackAudioUnavailable" : "trackDetailsUnavailable")}
+                {/if}
               </div>
             </div>
-            <button class="secondary" type="button" onclick={() => openTrack(track.key)}>
-              {t("openTrack")}<Icon name="arrow-right" size={18} />
-            </button>
+            <div class="track-actions">
+              <button class="secondary" type="button" onclick={() => openTrack(track.key)}>
+                {t("openTrack")}<Icon name="arrow-right" size={18} />
+              </button>
+              {#if track.trackAudio}
+                <button class="secondary" type="button" onclick={() => openTrack(track.key, true)}>
+                  {t("openAudioSource")}<Icon name="arrow-right" size={18} />
+                </button>
+              {/if}
+            </div>
           </section>
         {:else if media}
           <MediaSummary {media} image={preview} {t} language={settings.language} />
         {/if}
 
-        {#if !media?.trackUrl && (view === "download" || media)}
+        {#if !trackMissingAudio && (view === "download" || media)}
           <nav class="mode-tabs" aria-label={t("target")}>
             {#each tabs as tab (tab.mode)}
-              {#if tab.mode !== "subtitle" || media?.subtitles.length}
+              {#if media?.trackUrl ? tab.mode === "audio" || tab.mode === "clipVideo" : tab.mode !== "subtitle" || media?.subtitles.length}
                 <button
                   type="button"
                   class:current={tabIsActive(tab.mode)}
@@ -1186,7 +1202,7 @@
           </nav>
         {/if}
 
-        {#if media && !media.trackUrl}
+        {#if media && !trackMissingAudio}
           <Editor
             bind:options
             {media}

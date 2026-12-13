@@ -61,4 +61,4 @@ adb install "$work/test.apk"
 output=$(adb shell am instrument -w -e source http://127.0.0.1:18742/video.mp4 \
   io.nextgeny.android.releasecheck/io.nextgeny.android.ReleaseSmoke)
 printf '%s\n' "$output"
-grep -Fxq 'PASS installed APK metadata, MP4, MP3, precise clip, JPEG, Android Downloads, music links' <<< "$output"
+grep -Fxq 'PASS installed APK metadata, MP4, MP3, precise clip, JPEG, Android Downloads, catalog audio' <<< "$output"

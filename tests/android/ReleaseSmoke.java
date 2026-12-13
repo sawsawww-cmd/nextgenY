@@ -5,6 +5,8 @@ import android.app.Instrumentation;
 import android.content.Context;
 import android.os.Bundle;
 
+import org.json.JSONObject;
+
 import java.net.URI;
 import java.util.Locale;
 
@@ -31,9 +33,17 @@ public final class ReleaseSmoke extends Instrumentation {
             exercise(context, engine, media, MediaEngine.Mode.CLIP_VIDEO, "mp4");
             exercise(context, engine, media, MediaEngine.Mode.FRAME, "jpg");
             verifyTrackDetails();
-            String spotify = checkCatalog(engine, "https://open.spotify.com/track/11dFghVXANMlKmJXsNCbNl");
-            String yandex = checkCatalog(engine, "https://music.yandex.ru/album/419460/track/71263");
-            result.putString("stream", "PASS installed APK metadata, MP4, MP3, precise clip, JPEG, Android Downloads, music links"
+            // Verify the saved input is the match, using the generated MP4 as its network source.
+            media.trackUrl = "https://share.sk-lane.com/share/example";
+            media.trackProvider = MusicTrack.Provider.LANE;
+            media.trackAudio = new MusicTrack.Audio(URI.create(fixture), MusicTrack.AudioProvider.SOUNDCLOUD);
+            media.url = media.trackUrl;
+            media.video = false;
+            exercise(context, engine, media, MediaEngine.Mode.AUDIO, "mp3");
+
+            String spotify = checkCatalog(context, engine, "https://open.spotify.com/track/1VsTvfmPwrJxIP5idldxX7", true);
+            String yandex = checkCatalog(context, engine, "https://music.yandex.ru/album/419460/track/71263", false);
+            result.putString("stream", "PASS installed APK metadata, MP4, MP3, precise clip, JPEG, Android Downloads, catalog audio"
                     + "\nSpotify: " + spotify + "\nYandex Music: " + yandex + "\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable error) {
@@ -42,15 +52,22 @@ public final class ReleaseSmoke extends Instrumentation {
         }
     }
 
-    private static String checkCatalog(MediaEngine engine, String url) throws Exception {
+    private static String checkCatalog(Context context, MediaEngine engine, String url, boolean licensed) throws Exception {
         MediaEngine.Media result = engine.analyze(url, new ProcessRunner.Job());
-        if (!url.equals(result.trackUrl) || result.video || result.audio || !result.formats.isEmpty()) {
+        if (!url.equals(result.trackUrl) || result.video || result.audio != (result.trackAudio != null)
+                || result.audio == result.formats.isEmpty()) {
             throw new AssertionError("Unexpected catalog track capabilities for " + url);
         }
-        return result.title.isEmpty() ? "link available, track details unavailable" : result.title;
+        if (!result.audio) return result.title.isEmpty() ? "track details unavailable" : result.title + " (no match)";
+        if (licensed) {
+            // Monkeys Spinning Monkeys by Kevin MacLeod is licensed under CC BY 4.0.
+            if (result.duration <= 120 || result.duration >= 132) throw new AssertionError("Unexpected match duration");
+            exercise(context, engine, result, MediaEngine.Mode.AUDIO, "mp3");
+        }
+        return result.title + " via " + result.trackAudio.provider().label;
     }
 
-    private static void verifyTrackDetails() throws MediaFailure {
+    private static void verifyTrackDetails() throws Exception {
         URI track = MusicTrack.canonical(URI.create("https://music.yandex.ru/iframe/#track/42/17"));
         if (!"https://music.yandex.ru/album/17/track/42".equals(track.toString())) {
             throw new AssertionError("The Yandex widget link did not resolve to its track page");
@@ -77,6 +94,24 @@ public final class ReleaseSmoke extends Instrumentation {
                 || MusicTrack.spotifyEmbedTrack(
                         "<iframe src='https://open.spotify.com/embed/album/11dFghVXANMlKmJXsNCbNl'></iframe>") != null) {
             throw new AssertionError("Unexpected Spotify link");
+        }
+        URI lane = MusicTrack.canonical(URI.create("https://share.sk-lane.com/share/example?region=ru"));
+        var laneDetails = MusicTrack.laneDetails("""
+                <meta property='og:url' content='https://share.sk-lane.com/share/example'>
+                <meta property='og:title' content='Demo &amp; Song'>
+                <meta property='og:description' content='Artist'>
+                """, lane);
+        JSONObject matches = new JSONObject("""
+                {"entries":[
+                  {"title":"Artist - Demo & Song (Live)","duration":111,"id":"11111111111"},
+                  {"title":"Demo & Song (Official Audio)","channel":"Artist - Topic","duration":110,"id":"22222222222"},
+                  {"title":"Demo & Song","channel":"Another Artist","duration":109,"id":"33333333333"}
+                ]}
+                """);
+        var candidates = MusicTrack.candidates(MusicTrack.AudioProvider.YOUTUBE, laneDetails, matches);
+        if (candidates.size() != 1 || !"https://www.youtube.com/watch?v=22222222222".equals(candidates.get(0).url().toString())
+                || MusicTrack.closeDuration(110, 30)) {
+            throw new AssertionError("Unexpected Lane metadata or track matching");
         }
     }
 

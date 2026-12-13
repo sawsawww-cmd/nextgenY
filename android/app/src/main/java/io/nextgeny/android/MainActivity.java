@@ -266,7 +266,8 @@ public final class MainActivity extends Activity {
         if (busy != null || statusLabel != 0) addStatus(body);
         if (media != null) {
             if (media.trackUrl != null) buildMusicTrack(body, media);
-            else buildMedia(body);
+            else buildMediaSummary(body);
+            if (media.trackUrl == null || media.trackAudio != null) buildMedia(body);
         }
         credit(body);
     }
@@ -288,7 +289,7 @@ public final class MainActivity extends Activity {
         add(body, statusCard, 6, 8);
     }
 
-    private void buildMedia(LinearLayout body) {
+    private void buildMediaSummary(LinearLayout body) {
         LinearLayout card = card();
         if (media.image != null) {
             ImageView image = new ImageView(this);
@@ -304,25 +305,31 @@ public final class MainActivity extends Activity {
         String info = metadataLabel();
         if (!info.isEmpty()) add(card, label(info, 12, muted, false), 5, 0);
         add(body, card, 10, 12);
+    }
 
+    private void buildMedia(LinearLayout body) {
         HorizontalScrollView modes = new HorizontalScrollView(this);
         modes.setHorizontalScrollBarEnabled(false);
         LinearLayout choices = row();
-        modeButton(choices, R.string.video, MediaEngine.Mode.VIDEO, media.video);
+        if (media.trackUrl == null) modeButton(choices, R.string.video, MediaEngine.Mode.VIDEO, media.video);
         modeButton(choices, R.string.audio, MediaEngine.Mode.AUDIO, media.audio);
-        modeButton(choices, media.thumbnail != null ? R.string.cover : R.string.frame,
-                media.thumbnail != null ? MediaEngine.Mode.COVER : MediaEngine.Mode.FRAME,
-                media.thumbnail != null || media.video);
+        if (media.trackUrl == null) {
+            modeButton(choices, media.thumbnail != null ? R.string.cover : R.string.frame,
+                    media.thumbnail != null ? MediaEngine.Mode.COVER : MediaEngine.Mode.FRAME,
+                    media.thumbnail != null || media.video);
+        }
         modeButton(choices, R.string.clip, media.video ? MediaEngine.Mode.CLIP_VIDEO : MediaEngine.Mode.CLIP_AUDIO,
                 (media.video || media.audio) && media.duration > 0);
         modes.addView(choices);
         add(body, modes, 0, 14);
 
         if (mode == MediaEngine.Mode.CLIP_VIDEO || mode == MediaEngine.Mode.CLIP_AUDIO) {
-            LinearLayout types = row();
-            modeButton(types, R.string.video_clip, MediaEngine.Mode.CLIP_VIDEO, media.video);
-            modeButton(types, R.string.audio_clip, MediaEngine.Mode.CLIP_AUDIO, media.audio);
-            add(body, types, 0, 10);
+            if (media.trackUrl == null) {
+                LinearLayout types = row();
+                modeButton(types, R.string.video_clip, MediaEngine.Mode.CLIP_VIDEO, media.video);
+                modeButton(types, R.string.audio_clip, MediaEngine.Mode.CLIP_AUDIO, media.audio);
+                add(body, types, 0, 10);
+            }
             LinearLayout times = row();
             LinearLayout start = column();
             LinearLayout end = column();
@@ -387,7 +394,7 @@ public final class MainActivity extends Activity {
 
     private void buildMusicTrack(LinearLayout body, MediaEngine.Media track) {
         LinearLayout card = card();
-        if (track.spotifyTrack) {
+        if (track.trackProvider == MusicTrack.Provider.SPOTIFY) {
             ImageView logo = new ImageView(this);
             logo.setImageResource(systemLight ? R.drawable.spotify_logo_black : R.drawable.spotify_logo_white);
             logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -396,20 +403,30 @@ public final class MainActivity extends Activity {
             dimensions.bottomMargin = dp(8);
             card.addView(logo, dimensions);
         } else {
-            add(card, label(tr(R.string.yandex_music), 12, muted, true), 0, 6);
+            String provider = track.trackProvider == MusicTrack.Provider.YANDEX ? tr(R.string.yandex_music) : "Lane";
+            add(card, label(provider, 12, muted, true), 0, 6);
         }
         if (!track.title.isEmpty()) add(card, label(track.title, 17, text, true), 0, 4);
-        if (track.author != null) add(card, label(track.author, 13, muted, false), 0, 5);
-        int availability = track.title.isEmpty() ? R.string.track_details_unavailable : R.string.track_details_only;
-        add(card, label(tr(availability) + " " + tr(R.string.track_audio_unavailable), 13, muted, false), 4, 0);
-        add(card, button(tr(R.string.open_track), false, () -> {
-            try {
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(track.trackUrl)));
-            } catch (android.content.ActivityNotFoundException unavailable) {
-                Toast.makeText(this, tr(R.string.open_track_failed), Toast.LENGTH_LONG).show();
-            }
-        }), 10, 0);
+        String info = metadataLabel();
+        if (!info.isEmpty()) add(card, label(info, 13, muted, false), 0, 5);
+        String availability = track.trackAudio == null
+                ? tr(track.title.isEmpty() ? R.string.track_details_unavailable : R.string.track_audio_unavailable)
+                : language.getString(R.string.track_audio_source, track.trackAudio.provider().label);
+        add(card, label(availability, 13, muted, false), 4, 0);
+        add(card, button(tr(R.string.open_track), false, () -> openMusicLink(track.trackUrl)), 10, 0);
+        if (track.trackAudio != null) {
+            add(card, button(tr(R.string.open_audio_source), false,
+                    () -> openMusicLink(track.trackAudio.url().toString())), 6, 0);
+        }
         add(body, card, 10, 12);
+    }
+
+    private void openMusicLink(String url) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (android.content.ActivityNotFoundException unavailable) {
+            Toast.makeText(this, tr(R.string.open_track_failed), Toast.LENGTH_LONG).show();
+        }
     }
 
     private void buildFiles(LinearLayout body) {
@@ -530,7 +547,7 @@ public final class MainActivity extends Activity {
     }
 
     private void save() {
-        if (busy != null || media == null || media.trackUrl != null) return;
+        if (busy != null || media == null || media.trackUrl != null && media.trackAudio == null) return;
         if (media.url != null) {
             try {
                 if (!MediaRules.httpUri(url).toString().equals(media.url)) {

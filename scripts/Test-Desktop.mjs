@@ -209,11 +209,11 @@ async function ipc(name, args = {}) {
 
 function findText(text) { return page.getByText(text, { exact: true }).first(); }
 
-async function fillSource(url) {
+async function fillSource(url, timeout = 35000) {
   const input = page.getByRole("textbox", { name: "Ссылка на медиа" });
   await input.fill(url);
   await page.getByRole("button", { name: "Анализировать", exact: true }).click();
-  await page.locator(".media-summary").waitFor({ timeout: 35000 });
+  await page.locator(".media-summary").waitFor({ timeout });
 }
 
 function probe(path) {
@@ -425,19 +425,43 @@ try {
       ["https://open.spotify.com/track/11dFghVXANMlKmJXsNCbNl", "Cut To The Feeling"],
       ["https://spotify.link/8rkAay7FCXb", "Flesh"],
       ["https://music.yandex.ru/album/419460/track/71263", "Gimme Shelter"],
-      ["https://music.yandex.ru/album/455105/track/5674108", null],
     ];
     for (const [url, title] of tracks) {
-      await fillSource(url);
+      await fillSource(url, 90000);
       const track = page.locator(".track-summary");
-      if (title) await track.getByRole("heading", { name: title, exact: true }).waitFor();
-      else await track.getByText(/Сервис не предоставил сведения о треке/).waitFor();
-      await track.getByText(/Сохранение аудио недоступно/).waitFor();
+      await track.getByRole("heading", { name: title, exact: true }).waitFor();
       assert(await track.getByRole("button", { name: "Открыть в сервисе" }).isEnabled());
-      assert.equal(await page.locator(".mode-tabs").count(), 0);
     }
-    await snap("nextgenY-yandex-html");
-    completed("Spotify track and short link, Yandex HTML metadata and missing details");
+    if (process.env.NEXTGENY_TEST_LANE_URL) {
+      await fillSource(process.env.NEXTGENY_TEST_LANE_URL, 90000);
+      const lane = page.locator(".track-summary");
+      await lane.getByText("Lane", { exact: true }).waitFor();
+      assert(await lane.getByRole("heading").textContent());
+      await lane.getByRole("button", { name: "Открыть источник аудио" }).waitFor();
+      completed("Lane share page and matched audio source");
+    }
+
+    await fillSource("https://share.sk-lane.com/share/InvalidReleaseLinkExample", 35000);
+    await page.locator(".track-summary").getByText(/Сервис не предоставил сведения о треке/).waitFor();
+    assert.equal(await page.locator(".mode-tabs").count(), 0);
+    completed("Spotify and Yandex Music metadata and unavailable Lane share");
+
+    // Monkeys Spinning Monkeys by Kevin MacLeod is licensed under CC BY 4.0.
+    await fillSource("https://open.spotify.com/track/1VsTvfmPwrJxIP5idldxX7", 90000);
+    const track = page.locator(".track-summary");
+    await track.getByRole("heading", { name: "Monkeys Spinning Monkeys" }).waitFor();
+    await track.getByRole("button", { name: "Открыть источник аудио" }).waitFor();
+    await page.getByLabel("Формат файла").selectOption("mp3");
+    await page.getByLabel("Имя файла").fill("Catalog track CC BY");
+    await page.locator(".folder-field input").fill(output);
+    await page.getByRole("button", { name: "Скачать аудио", exact: true }).click();
+    const saved = await waitJob("Catalog track CC BY", "completed", 120000);
+    const audio = probe(saved.output.path);
+    assert.deepEqual(audio.streams.map((stream) => stream.codec_name), ["mp3"]);
+    assert(Number(audio.format.duration) > 120 && Number(audio.format.duration) < 132);
+    assert.match(saved.spec.source.url, /^https:\/\/(soundcloud\.com|www\.youtube\.com)\//);
+    await snap("nextgenY-music-download");
+    completed("catalog audio downloaded and verified as full-length MP3");
   }
   if (process.env.NEXTGENY_PUBLIC_URL) {
     await fillSource(process.env.NEXTGENY_PUBLIC_URL);

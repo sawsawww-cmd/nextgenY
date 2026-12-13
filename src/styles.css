@@ -721,6 +721,11 @@ kbd {
   border: 1px solid var(--line);
   border-radius: 8px;
 }
+.track-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .spotify-logo {
   width: 84px;
   height: auto;

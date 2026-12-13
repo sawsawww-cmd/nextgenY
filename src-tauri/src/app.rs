@@ -269,8 +269,8 @@ fn open_folder(path: PathBuf) -> Result<()> {
 }
 
 #[tauri::command]
-fn open_track(core: AppCore<'_>, media_key: String) -> Result<()> {
-    let url = core.track_url(&media_key)?;
+fn open_track(core: AppCore<'_>, media_key: String, audio: Option<bool>) -> Result<()> {
+    let url = core.track_url(&media_key, audio.unwrap_or(false))?;
     open_path(Path::new(&url), false).map_err(|_| AppError::new("openTrackFailed"))
 }
 

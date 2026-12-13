@@ -34,7 +34,7 @@ pub async fn analyze(
     Ok(info)
 }
 
-fn parse_media(data: &Value, url: &str) -> Result<MediaInfo> {
+pub(crate) fn parse_media(data: &Value, url: &str) -> Result<MediaInfo> {
     if data["has_drm"].as_bool() == Some(true) {
         return Err(AppError::new("access"));
     }
@@ -121,6 +121,7 @@ fn parse_media(data: &Value, url: &str) -> Result<MediaInfo> {
         );
     Ok(MediaInfo {
         track_url: None,
+        track_audio: None,
         key: uuid::Uuid::new_v4().to_string(),
         source: Source::Remote { url: url.into() },
         id: clean(&data["id"], 160),

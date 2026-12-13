@@ -269,7 +269,7 @@ impl Core {
             let cache = lock(&self.media);
             if let Some((_, info)) = cache.iter().find(|(time, info)| {
                 info.source == source
-                    && (info.track_url.is_none() || !info.title.is_empty())
+                    && (info.track_url.is_none() || info.track_audio.is_some())
                     && time.elapsed() < Duration::from_secs(5 * 60)
             }) {
                 return Ok(info.clone());
@@ -277,7 +277,7 @@ impl Core {
         }
         let token = self.begin_analysis(&request_id)?;
         let result = match (&source, track) {
-            (_, Some(track)) => track.analyze(source.clone(), &token).await,
+            (_, Some(track)) => track.analyze(source.clone(), &self.runtime, &token).await,
             (Source::Remote { url }, None) => {
                 match downloader::analyze(&self.runtime, url, &self.settings(), &token).await {
                     Ok(mut media) => {
@@ -314,10 +314,14 @@ impl Core {
         result
     }
 
-    pub fn track_url(&self, key: &str) -> Result<String> {
-        self.cached(key)?
-            .track_url
-            .ok_or_else(|| AppError::new("trackLink"))
+    pub fn track_url(&self, key: &str, audio: bool) -> Result<String> {
+        let info = self.cached(key)?;
+        if audio {
+            info.track_audio.map(|source| source.url)
+        } else {
+            info.track_url
+        }
+        .ok_or_else(|| AppError::new("trackLink"))
     }
 
     fn begin_analysis(&self, id: &str) -> Result<CancellationToken> {

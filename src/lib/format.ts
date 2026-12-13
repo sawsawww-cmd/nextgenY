@@ -56,6 +56,7 @@ export function platformHint(url: string): string | null {
       [/^(.+\.)?soundcloud\.com$/, "SoundCloud"],
       [/^(open\.spotify\.com|spotify\.link)$/, "Spotify"],
       [/^music\.yandex\.(ru|by|kz|com)$/, "Yandex Music"],
+      [/^share\.sk-lane\.com$/, "Lane"],
       [/^(.+\.)?reddit\.com$/, "Reddit"],
       [/^(.+\.)?twitch\.tv$/, "Twitch"],
       [/^(.+\.)?bandcamp\.com$/, "Bandcamp"],
