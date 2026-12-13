@@ -19,6 +19,8 @@ export const api = {
   bootstrap: () => invoke<Bootstrap>("bootstrap"),
   analyze: (requestId: string, source: Source) =>
     invoke<MediaInfo>("analyze_source", { requestId, source }),
+  trackVersions: (requestId: string, mediaKey: string) =>
+    invoke<MediaInfo[]>("track_versions", { requestId, mediaKey }),
   playlist: (requestId: string, url: string) =>
     invoke<PlaylistItem[]>("analyze_playlist", { requestId, url }),
   cancelAnalysis: (requestId: string) => invoke("cancel_analysis", { requestId }),

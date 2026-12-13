@@ -24,6 +24,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
@@ -60,6 +61,7 @@ final class MediaEngine {
         String url;
         String trackUrl;
         MusicTrack.Provider trackProvider;
+        MusicTrack.Details trackDetails;
         MusicTrack.Audio trackAudio;
         Uri local;
         String title = "media";
@@ -191,22 +193,40 @@ final class MediaEngine {
         media.url = original.toString();
         media.trackUrl = track.url().toString();
         media.trackProvider = track.provider();
+        media.trackDetails = details;
         media.title = details == null ? "" : details.title();
         media.author = details == null ? null : details.artist();
         media.duration = details == null ? 0 : details.duration();
-        if (!MusicTrack.searchable(details)) return media;
+        List<Media> matches = findTrackAudio(media, null, 1, job);
+        return matches.isEmpty() ? media : matches.get(0);
+    }
 
+    List<Media> trackVersions(Media original, ProcessRunner.Job job) throws Exception {
+        URI excluded = original.trackAudio == null ? null : original.trackAudio.url();
+        return findTrackAudio(original, excluded, 3, job);
+    }
+
+    private List<Media> findTrackAudio(Media track, URI excluded, int limit, ProcessRunner.Job job)
+            throws Exception {
+        MusicTrack.Details details = track.trackDetails;
+        if (!MusicTrack.searchable(details)) return List.of();
         runtime.initialize();
         Path work = work();
         try {
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(55);
+            List<Media> matches = new ArrayList<>();
+            HashSet<URI> seen = new HashSet<>();
+            int probes = limit == 1 ? 2 : 4;
             for (MusicTrack.AudioProvider provider : MusicTrack.AudioProvider.values()) {
                 String query = provider.searchPrefix + MusicTrack.primaryArtist(details) + " " + details.title();
                 JSONObject search = musicJson(query, true, work, job, deadline);
                 if (search == null) continue;
                 List<MusicTrack.Candidate> candidates = MusicTrack.candidates(provider, details, search);
-                for (int i = 0; i < Math.min(2, candidates.size()); i++) {
-                    MusicTrack.Candidate candidate = candidates.get(i);
+                int attempted = 0;
+                for (MusicTrack.Candidate candidate : candidates) {
+                    if (attempted == probes) break;
+                    if (candidate.url().equals(excluded) || !seen.add(candidate.url())) continue;
+                    attempted++;
                     JSONObject json = musicJson(candidate.url().toString(), false, work, job, deadline);
                     if (json == null || !provider.label.equalsIgnoreCase(json.optString("extractor_key"))
                             || json.has("entries") || json.optBoolean("has_drm") || json.optBoolean("is_live")
@@ -216,16 +236,26 @@ final class MediaEngine {
                             || !MusicTrack.closeDuration(details.duration(), source.duration)) continue;
                     source.formats.removeIf(format -> !format.audio || format.id.endsWith("_preview"));
                     if (source.formats.isEmpty()) continue;
-                    media.trackAudio = new MusicTrack.Audio(candidate.url(), provider);
-                    media.duration = source.duration;
-                    media.formats.addAll(source.formats);
-                    media.audio = true;
-                    job.check();
-                    return media;
+                    Media version = new Media();
+                    version.url = track.url;
+                    version.trackUrl = track.trackUrl;
+                    version.trackProvider = track.trackProvider;
+                    version.trackDetails = details;
+                    version.title = track.title;
+                    version.author = track.author;
+                    version.trackAudio = new MusicTrack.Audio(candidate.url(), provider, source.title);
+                    version.duration = source.duration;
+                    version.formats.addAll(source.formats);
+                    version.audio = true;
+                    matches.add(version);
+                    if (matches.size() == limit) {
+                        job.check();
+                        return matches;
+                    }
                 }
             }
             job.check();
-            return media;
+            return matches;
         } finally {
             EngineRuntime.deleteTree(work);
         }

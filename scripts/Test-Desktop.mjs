@@ -461,8 +461,30 @@ try {
     assert.deepEqual(audio.streams.map((stream) => stream.codec_name), ["mp3"]);
     assert(Number(audio.format.duration) > 120 && Number(audio.format.duration) < 132);
     assert.match(saved.spec.source.url, /^https:\/\/(soundcloud\.com|www\.youtube\.com)\//);
-    await snap("nextgenY-music-download");
     completed("catalog audio downloaded and verified as full-length MP3");
+
+    const otherVersions = track.getByRole("button", { name: "Другие версии" });
+    await otherVersions.click();
+    const choices = track.locator("#track-versions li");
+    await choices.first().waitFor({ timeout: 65000 });
+    assert((await choices.count()) <= 3);
+    assert(await choices.first().getByRole("button", { name: "Открыть", exact: true }).isEnabled());
+    const choose = choices.first().getByRole("button", { name: "Выбрать", exact: true });
+    await choose.click();
+    assert.equal(await choose.getAttribute("aria-pressed"), "true");
+    await snap("nextgenY-music-download");
+    await page.locator(".mode-tabs").getByRole("button", { name: "Фрагмент", exact: true }).click();
+    await page.getByLabel("Начало", { exact: true }).last().fill("00:00:01.000");
+    await page.getByLabel("Конец", { exact: true }).last().fill("00:00:04.000");
+    await page.getByLabel("Имя файла").fill("Alternate catalog recording CC BY");
+    await page.getByRole("button", { name: "Сохранить фрагмент", exact: true }).click();
+    const alternative = await waitJob("Alternate catalog recording CC BY", "completed", 120000);
+    assert.match(alternative.spec.source.url, /^https:\/\/(soundcloud\.com|www\.youtube\.com)\//);
+    assert.notEqual(alternative.spec.source.url, saved.spec.source.url);
+    assert(Math.abs(Number(probe(alternative.output.path).format.duration) - 3) < 0.12);
+    await track.getByRole("button", { name: "Вернуть автовыбор" }).click();
+    assert.equal(await choose.getAttribute("aria-pressed"), "false");
+    completed("catalog recording choice, alternate clip and restoration of the automatic source");
   }
   if (process.env.NEXTGENY_PUBLIC_URL) {
     await fillSource(process.env.NEXTGENY_PUBLIC_URL);

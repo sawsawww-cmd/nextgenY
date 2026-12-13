@@ -1,6 +1,6 @@
 # nextgenY
 
-nextgenY downloads accessible media, cuts clips, extracts audio and images, and converts local files. Version 0.1.2 is available for Windows 10/11 x64 and Android 10+. Both apps offer Russian and English interfaces.
+nextgenY downloads accessible media, cuts clips, extracts audio and images, and converts local files. Version 0.1.3 is available for Windows 10/11 x64 and Android 10+. Both apps offer Russian and English interfaces.
 
 Follow the project on Telegram at [@adbChanell](https://t.me/adbChanell).
 
@@ -8,11 +8,12 @@ Follow the project on Telegram at [@adbChanell](https://t.me/adbChanell).
 
 [Light theme](docs/screenshots/light.png) · [Android screenshot](docs/screenshots/android-home.png) · [Русский](README.ru.md)
 
-## Music downloads in 0.1.2
+## Choosing a recording in 0.1.3
 
 1. Paste an individual track link from Spotify, Yandex Music or Lane. The app accepts `spotify.link` short links and Lane's `share.sk-lane.com` links from its Share menu.
 2. nextgenY reads the public track title and artist, then searches SoundCloud and YouTube. It matches the title, artist and duration when available. The track card shows where the audio will come from. Choose **Open audio source** to check the recording.
-3. Choose **Audio** or **Clip**, select a format and save. If there is no available match, you can still open the original track link.
+3. Select **Other versions** to see up to three additional recordings with their title, source and duration. Use **Open** to check a recording and **Choose** to switch the download to it.
+4. Choose **Audio** or **Clip**, select a format and save. If there is no available match, you can still open the original track link.
 
 [Full changelog](CHANGELOG.md)
 
@@ -24,7 +25,7 @@ Paste a media URL or press Ctrl+O to open a local file. Select the output type, 
 
 On an ARM64 Android phone, install **nextgenY-Android.apk**. Use **nextgenY-Android-x86_64.apk** for x86-64 devices and emulators. Paste or share a link into nextgenY, or use the Android file picker. The app saves to **Downloads/nextgenY** by default. [Android installation and build instructions](docs/ANDROID.md)
 
-The release includes the Windows x64 installer, both signed APKs, SHA-256 checksums, the app source and media engine source archives for both platforms. [Download v0.1.2](https://github.com/sawsawww-cmd/nextgenY/releases/tag/v0.1.2)
+The release includes the Windows x64 installer, both signed APKs, SHA-256 checksums, the app source and media engine source archives for both platforms. [Download v0.1.3](https://github.com/sawsawww-cmd/nextgenY/releases/tag/v0.1.3)
 
 ## Build
 

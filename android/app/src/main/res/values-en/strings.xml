@@ -13,6 +13,12 @@
     <string name="track_details_unavailable">The service did not provide track details.</string>
     <string name="track_audio_unavailable">No matching public recording was found.</string>
     <string name="track_audio_source">Audio source — %1$s</string>
+    <string name="other_versions">Other versions</string>
+    <string name="searching_versions">Looking for other versions…</string>
+    <string name="no_other_versions">No other matching recordings found.</string>
+    <string name="choose_version">Choose</string>
+    <string name="version_selected">Selected</string>
+    <string name="automatic_version">Restore automatic choice</string>
     <string name="open_track">Open on the service</string>
     <string name="open_audio_source">Open audio source</string>
     <string name="open_track_failed">Could not open the track on the service.</string>

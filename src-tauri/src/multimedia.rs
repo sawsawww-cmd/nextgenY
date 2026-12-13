@@ -299,6 +299,7 @@ pub async fn open_local(
     Ok(MediaInfo {
         track_url: None,
         track_audio: None,
+        track_details: None,
         key: uuid::Uuid::new_v4().to_string(),
         source: Source::Local {
             path: display_path(&path),

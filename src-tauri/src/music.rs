@@ -1,9 +1,10 @@
-use crate::domain::{AppError, MediaInfo, Result, Source, TrackAudio};
+use crate::domain::{AppError, MediaInfo, Result, Source, TrackAudio, TrackDetails as Details};
 use crate::{downloader, processes, runtime::Runtime, validate::media_url};
 use reqwest::{Client, header, redirect};
 use scraper::{Html, Selector};
 use serde::Deserialize;
 use serde_json::Value;
+use std::collections::HashSet;
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
 use url::Url;
@@ -32,13 +33,6 @@ impl Provider {
 pub struct TrackLink {
     provider: Provider,
     url: Url,
-}
-
-#[derive(Default)]
-struct Details {
-    title: Option<String>,
-    artist: Option<String>,
-    duration: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -170,16 +164,14 @@ impl TrackLink {
             platform: self.provider.name().into(),
             track_url: Some(url.to_string()),
             track_audio: None,
+            track_details: Some(details.clone()),
             formats: vec![],
             thumbnails: vec![],
             subtitles: vec![],
             live: false,
         };
-        if let Some((audio, media)) = find_audio(runtime, &details, cancel).await {
-            info.id = media.id;
-            info.duration = media.duration;
-            info.formats = media.formats;
-            info.track_audio = Some(audio);
+        if let Some((audio, media)) = find_audio(runtime, &details, None, 1, cancel).await.pop() {
+            set_audio(&mut info, audio, media);
         }
         if cancel.is_cancelled() {
             return Err(AppError::new("cancelled"));
@@ -204,6 +196,42 @@ impl TrackLink {
             .unwrap_or_default();
         Ok((self.url.clone(), details))
     }
+}
+
+pub async fn alternatives(
+    original: &MediaInfo,
+    runtime: &Runtime,
+    cancel: &CancellationToken,
+) -> Result<Vec<MediaInfo>> {
+    let details = original
+        .track_details
+        .as_ref()
+        .ok_or_else(|| AppError::new("trackLink"))?;
+    let excluded = original
+        .track_audio
+        .as_ref()
+        .map(|audio| audio.url.as_str());
+    let versions = find_audio(runtime, details, excluded, 3, cancel).await;
+    if cancel.is_cancelled() {
+        return Err(AppError::new("cancelled"));
+    }
+    Ok(versions
+        .into_iter()
+        .map(|(audio, media)| {
+            let mut version = original.clone();
+            version.key.clone_from(&media.key);
+            version.track_details = None;
+            set_audio(&mut version, audio, media);
+            version
+        })
+        .collect())
+}
+
+fn set_audio(info: &mut MediaInfo, audio: TrackAudio, media: MediaInfo) {
+    info.id = media.id;
+    info.duration = media.duration;
+    info.formats = media.formats;
+    info.track_audio = Some(audio);
 }
 
 async fn spotify_lookup(client: &Client, shared: &Url) -> Result<(Url, Details)> {
@@ -469,17 +497,24 @@ impl AudioPlatform {
 async fn find_audio(
     runtime: &Runtime,
     details: &Details,
+    excluded: Option<&str>,
+    limit: usize,
     cancel: &CancellationToken,
-) -> Option<(TrackAudio, MediaInfo)> {
-    let title = details.title.as_deref()?;
-    let artist = details.artist.as_deref()?.split(", ").next()?;
+) -> Vec<(TrackAudio, MediaInfo)> {
+    let (Some(title), Some(artist)) = (details.title.as_deref(), details.artist.as_deref()) else {
+        return vec![];
+    };
+    let artist = artist.split(", ").next().unwrap_or_default();
     let normal_title = normalized(title);
     let normal_artist = normalized(artist);
     if normal_title.is_empty() || normal_artist.is_empty() {
-        return None;
+        return vec![];
     }
     let deadline = Instant::now() + MATCH_TIMEOUT;
     let matches = |data: &Value| matches_recording(&normal_title, &normal_artist, data);
+    let mut recordings = Vec::new();
+    let mut seen = HashSet::new();
+    let probes = if limit == 1 { 2 } else { 4 };
     for platform in [AudioPlatform::SoundCloud, AudioPlatform::YouTube] {
         let query = format!("{}{artist} {title}", platform.search_prefix());
         let Some(search) =
@@ -508,7 +543,11 @@ async fn find_audio(
                     .total_cmp(&(right.1 - expected).abs())
             });
         }
-        for (url, duration) in candidates.into_iter().take(2) {
+        for (url, duration) in candidates
+            .into_iter()
+            .filter(|(url, _)| excluded != Some(url.as_str()) && seen.insert(url.clone()))
+            .take(probes)
+        {
             let Some(data) =
                 engine_json(runtime, url.as_str(), &["--no-playlist"], deadline, cancel).await
             else {
@@ -536,17 +575,21 @@ async fn find_audio(
                 .formats
                 .retain(|format| format.audio_codec.is_some() && !format.id.ends_with("_preview"));
             if !media.formats.is_empty() {
-                return Some((
+                recordings.push((
                     TrackAudio {
                         url: url.into(),
                         platform: platform.label().into(),
+                        title: media.title.clone(),
                     },
                     media,
                 ));
+                if recordings.len() == limit {
+                    return recordings;
+                }
             }
         }
     }
-    None
+    recordings
 }
 
 async fn engine_json(

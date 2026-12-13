@@ -57,6 +57,10 @@
   let ready = $state<boolean | null>(null);
   let version = $state("");
   let media = $state<MediaInfo | null>(null);
+  let trackOriginal = $state<MediaInfo | null>(null);
+  let trackVersions = $state<MediaInfo[] | null>(null);
+  let trackVersionsOpen = $state(false);
+  let trackRequestId = $state<string | undefined>(undefined);
   let raw = $state("");
   let input = $state<HTMLTextAreaElement>();
   let preview = $state<string | undefined>(undefined);
@@ -253,6 +257,9 @@
     if (analysisId) void api.cancelAnalysis(analysisId).catch(() => {});
     analysisId = undefined;
     loading = false;
+    cancelTrackSearch();
+    trackVersions = null;
+    trackVersionsOpen = false;
   }
 
   function clearSource() {
@@ -310,6 +317,7 @@
       // The native operation may have returned just before it received cancellation.
       if (analysisId !== id) return;
       media = next;
+      trackOriginal = next.trackUrl ? next : null;
       preview = undefined;
       if (next.trackUrl && !next.trackAudio) return;
       mode = available(restore?.mode ?? (next.trackAudio ? "audio" : mode), next);
@@ -595,6 +603,51 @@
     } catch (error) {
       showError(asError(error));
     }
+  }
+
+  function cancelTrackSearch() {
+    if (trackRequestId) void api.cancelAnalysis(trackRequestId).catch(() => {});
+    trackRequestId = undefined;
+  }
+
+  async function toggleTrackVersions() {
+    trackVersionsOpen = !trackVersionsOpen;
+    if (!trackVersionsOpen) {
+      cancelTrackSearch();
+      return;
+    }
+    if (!trackOriginal || trackVersions !== null) return;
+    const id = crypto.randomUUID();
+    trackRequestId = id;
+    try {
+      const versions = await api.trackVersions(id, trackOriginal.key);
+      if (trackRequestId === id) trackVersions = versions;
+    } catch (error) {
+      if (trackRequestId === id) {
+        trackVersionsOpen = false;
+        showError(asError(error));
+      }
+    } finally {
+      if (trackRequestId === id) trackRequestId = undefined;
+    }
+  }
+
+  function chooseTrackVersion(next: MediaInfo) {
+    if (!media || createBusy || loading || media.key === next.key) return;
+    if (!media.trackAudio && next.trackAudio) {
+      mode = "audio";
+      options = defaultOptions(mode, settings, next);
+      void loadCaps();
+    } else {
+      options.audio.formatId = undefined;
+      if (options.trim && next.duration && options.trim.end > next.duration) {
+        options.trim =
+          options.trim.start < next.duration
+            ? { ...options.trim, end: next.duration }
+            : defaultOptions(mode, settings, next).trim;
+      }
+    }
+    media = next;
   }
 
   async function createBatch() {
@@ -929,7 +982,9 @@
           >
             <div class="source-caption">
               <label for="source-url">{t("link")}</label>
-              {#if hint}<span class="hint-source"><span></span>{hint === "Yandex Music" ? t("yandexMusic") : hint}</span>{/if}
+              {#if hint}<span class="hint-source">
+                  <span></span>{hint === "Yandex Music" ? t("yandexMusic") : hint}
+                </span>{/if}
             </div>
             <div class="source-controls">
               <div class="url-bar">
@@ -1156,13 +1211,15 @@
               {#if track.author}<p>{track.author}</p>{/if}
               <div class="source-meta">
                 {#if track.trackAudio}
-                  {t("trackAudioSource")} {track.trackAudio.platform}{track.duration
-                    ? " · " + time(track.duration)
-                    : ""}
+                  {t("trackAudioSource")}
+                  {track.trackAudio.platform}{track.duration ? " · " + time(track.duration) : ""}
                 {:else}
                   {t(track.title ? "trackAudioUnavailable" : "trackDetailsUnavailable")}
                 {/if}
               </div>
+              {#if track.trackAudio?.title && track.trackAudio.title !== track.title}
+                <p class="track-recording-name">{track.trackAudio.title}</p>
+              {/if}
             </div>
             <div class="track-actions">
               <button class="secondary" type="button" onclick={() => openTrack(track.key)}>
@@ -1172,6 +1229,68 @@
                 <button class="secondary" type="button" onclick={() => openTrack(track.key, true)}>
                   {t("openAudioSource")}<Icon name="arrow-right" size={18} />
                 </button>
+              {/if}
+              {#if trackOriginal?.title && trackOriginal.author}
+                <button
+                  class="secondary"
+                  type="button"
+                  disabled={loading}
+                  aria-expanded={trackVersionsOpen}
+                  aria-controls="track-versions"
+                  onclick={toggleTrackVersions}
+                >
+                  {t("otherVersions")}
+                </button>
+              {/if}
+            </div>
+            <div class="track-versions" id="track-versions" hidden={!trackVersionsOpen}>
+              {#if trackRequestId}
+                <p class="source-meta" role="status">{t("searchingVersions")}</p>
+              {:else if trackVersions?.length}
+                <ul>
+                  {#each trackVersions as version (version.key)}
+                    <li>
+                      <div class="track-recording">
+                        <strong>{version.trackAudio?.title || version.title}</strong>
+                        <div class="source-meta">
+                          {version.trackAudio?.platform} · {time(version.duration)}
+                        </div>
+                      </div>
+                      <div class="track-actions">
+                        <button
+                          class="secondary"
+                          type="button"
+                          onclick={() => openTrack(version.key, true)}
+                        >
+                          {t("open")}
+                        </button>
+                        <button
+                          class="secondary"
+                          class:track-chosen={track.key === version.key}
+                          type="button"
+                          disabled={loading || createBusy}
+                          aria-pressed={track.key === version.key}
+                          onclick={() => chooseTrackVersion(version)}
+                        >
+                          {t("chooseVersion")}
+                        </button>
+                      </div>
+                    </li>
+                  {/each}
+                </ul>
+                {#if trackOriginal?.trackAudio}
+                  {@const original = trackOriginal}
+                  <button
+                    class="secondary"
+                    type="button"
+                    disabled={loading || createBusy || track.key === original.key}
+                    onclick={() => chooseTrackVersion(original)}
+                  >
+                    {t("automaticVersion")}
+                  </button>
+                {/if}
+              {:else if trackVersions}
+                <p class="source-meta" role="status">{t("noOtherVersions")}</p>
               {/if}
             </div>
           </section>

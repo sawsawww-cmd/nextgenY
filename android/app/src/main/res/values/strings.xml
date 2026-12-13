@@ -14,6 +14,12 @@
     <string name="track_details_unavailable">Сервис не предоставил сведения о треке.</string>
     <string name="track_audio_unavailable">Подходящая публичная запись не найдена.</string>
     <string name="track_audio_source">Источник аудио — %1$s</string>
+    <string name="other_versions">Другие версии</string>
+    <string name="searching_versions">Ищем другие версии…</string>
+    <string name="no_other_versions">Другие подходящие записи не найдены.</string>
+    <string name="choose_version">Выбрать</string>
+    <string name="version_selected">Выбрано</string>
+    <string name="automatic_version">Вернуть автовыбор</string>
     <string name="open_track">Открыть в сервисе</string>
     <string name="open_audio_source">Открыть источник аудио</string>
     <string name="open_track_failed">Не удалось открыть трек в сервисе.</string>

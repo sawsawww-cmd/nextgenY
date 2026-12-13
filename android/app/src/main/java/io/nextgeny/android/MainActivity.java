@@ -63,6 +63,10 @@ public final class MainActivity extends Activity {
     private Context language;
     private MediaEngine engine;
     private MediaEngine.Media media;
+    private MediaEngine.Media trackOriginal;
+    private List<MediaEngine.Media> trackVersions;
+    private boolean trackVersionsOpen;
+    private ScrollView pageScroll;
     private MediaEngine.Mode mode = MediaEngine.Mode.VIDEO;
     private ProcessRunner.Job busy;
     private WaveView wave;
@@ -202,6 +206,7 @@ public final class MainActivity extends Activity {
         line(shell);
 
         ScrollView scroll = new ScrollView(this);
+        pageScroll = scroll;
         scroll.setFillViewport(true);
         scroll.setClipToPadding(false);
         scroll.setVerticalScrollBarEnabled(false);
@@ -415,10 +420,102 @@ public final class MainActivity extends Activity {
         add(card, label(availability, 13, muted, false), 4, 0);
         add(card, button(tr(R.string.open_track), false, () -> openMusicLink(track.trackUrl)), 10, 0);
         if (track.trackAudio != null) {
+            if (!track.trackAudio.title().equals(track.title)) {
+                add(card, label(track.trackAudio.title(), 13, muted, false), 4, 0);
+            }
             add(card, button(tr(R.string.open_audio_source), false,
                     () -> openMusicLink(track.trackAudio.url().toString())), 6, 0);
         }
+        if (MusicTrack.searchable(track.trackDetails)) {
+            Button versions = button(tr(R.string.other_versions), trackVersionsOpen, this::toggleTrackVersions);
+            versions.setEnabled(busy == null);
+            add(card, versions, 6, 0);
+            if (trackVersionsOpen && trackVersions != null) addTrackVersions(card, track);
+        }
         add(body, card, 10, 12);
+    }
+
+    private void addTrackVersions(LinearLayout card, MediaEngine.Media track) {
+        if (trackVersions.isEmpty()) {
+            add(card, label(tr(R.string.no_other_versions), 13, muted, false), 9, 0);
+            return;
+        }
+        for (MediaEngine.Media version : trackVersions) {
+            MusicTrack.Audio recording = version.trackAudio;
+            add(card, label(recording.title(), 14, text, true), 12, 3);
+            add(card, label(recording.provider().label + " · " + durationLabel(version.duration),
+                    12, muted, false), 0, 4);
+            LinearLayout actions = row();
+            weighted(actions, button(tr(R.string.open), false,
+                    () -> openMusicLink(recording.url().toString())), 0);
+            boolean selected = track == version;
+            Button choose = button(tr(selected ? R.string.version_selected : R.string.choose_version),
+                    selected, () -> chooseTrackVersion(version));
+            choose.setEnabled(busy == null && !selected);
+            weighted(actions, choose, 8);
+            card.addView(actions);
+        }
+        if (trackOriginal.trackAudio != null) {
+            Button restore = button(tr(R.string.automatic_version), false, () -> chooseTrackVersion(trackOriginal));
+            restore.setEnabled(busy == null && track != trackOriginal);
+            add(card, restore, 8, 0);
+        }
+    }
+
+    private void toggleTrackVersions() {
+        if (busy != null) return;
+        trackVersionsOpen = !trackVersionsOpen;
+        if (!trackVersionsOpen || trackVersions != null) {
+            renderTrackOptions();
+            return;
+        }
+        MediaEngine.Media original = trackOriginal;
+        ProcessRunner.Job operation = begin(R.string.searching_versions, false);
+        worker.execute(() -> {
+            try {
+                List<MediaEngine.Media> versions = engine.trackVersions(original, operation);
+                runOnUiThread(() -> finishTrackSearch(operation, versions, null));
+            } catch (Exception error) {
+                runOnUiThread(() -> finishTrackSearch(operation, null, error));
+            }
+        });
+    }
+
+    private void finishTrackSearch(ProcessRunner.Job operation, List<MediaEngine.Media> versions, Exception error) {
+        if (busy != operation || isDestroyed()) return;
+        busy = null;
+        statusLabel = 0;
+        errorLabel = error == null ? 0 : message(error);
+        trackVersions = versions;
+        trackVersionsOpen = error == null;
+        renderTrackOptions();
+    }
+
+    private void chooseTrackVersion(MediaEngine.Media version) {
+        if (busy != null || media == version) return;
+        if (!media.audio) {
+            mode = MediaEngine.Mode.AUDIO;
+            filename = version.title;
+        }
+        media = version;
+        try {
+            if (clipEnd.isEmpty() || MediaRules.time(clipStart) >= version.duration) {
+                clipStart = "0";
+                clipEnd = MediaRules.timeText(Math.min(version.duration, 30));
+            } else if (MediaRules.time(clipEnd) > version.duration) {
+                clipEnd = MediaRules.timeText(version.duration);
+            }
+        } catch (IllegalArgumentException invalidTime) {
+            // Keep the user's entry available for correction.
+        }
+        renderTrackOptions();
+    }
+
+    private void renderTrackOptions() {
+        int position = pageScroll.getScrollY();
+        render();
+        ScrollView current = pageScroll;
+        current.post(() -> current.scrollTo(0, position));
     }
 
     private void openMusicLink(String url) {
@@ -538,6 +635,9 @@ public final class MainActivity extends Activity {
         analyzing = false;
         statusLabel = 0;
         media = result;
+        trackOriginal = result.trackUrl == null ? null : result;
+        trackVersions = null;
+        trackVersionsOpen = false;
         mode = result.video ? MediaEngine.Mode.VIDEO : result.audio ? MediaEngine.Mode.AUDIO : MediaEngine.Mode.COVER;
         quality = null;
         filename = result.title;
@@ -613,7 +713,8 @@ public final class MainActivity extends Activity {
         statusLabel = label;
         analyzing = analysis;
         ratio = -1;
-        render();
+        if (label == R.string.searching_versions) renderTrackOptions();
+        else render();
         return busy;
     }
 
@@ -811,11 +912,13 @@ public final class MainActivity extends Activity {
         ArrayList<String> parts = new ArrayList<>();
         if (media.author != null && !media.author.trim().isEmpty()) parts.add(media.author);
         if (media.width > 0 && media.height > 0) parts.add(media.width + " × " + media.height);
-        if (media.duration > 0) {
-            int seconds = (int) media.duration;
-            parts.add(String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60));
-        }
+        if (media.duration > 0) parts.add(durationLabel(media.duration));
         return String.join(" · ", parts);
+    }
+
+    private static String durationLabel(double duration) {
+        int seconds = (int) duration;
+        return String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
     }
 
     private static String formatFps(double fps) {

@@ -87,6 +87,15 @@ pub struct Subtitle {
 pub struct TrackAudio {
     pub url: String,
     pub platform: String,
+    #[serde(default)]
+    pub title: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct TrackDetails {
+    pub title: Option<String>,
+    pub artist: Option<String>,
+    pub duration: Option<f64>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
@@ -105,6 +114,8 @@ pub struct MediaInfo {
     pub track_url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub track_audio: Option<TrackAudio>,
+    #[serde(skip)]
+    pub track_details: Option<TrackDetails>,
     pub formats: Vec<MediaFormat>,
     pub thumbnails: Vec<Thumbnail>,
     pub subtitles: Vec<Subtitle>,

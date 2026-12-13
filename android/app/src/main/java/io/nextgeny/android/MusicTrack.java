@@ -31,7 +31,7 @@ final class MusicTrack {
     record Details(String title, String artist, double duration) {}
     record Result(URI url, Provider provider, Details details) {}
     record Candidate(URI url, double duration) {}
-    record Audio(URI url, AudioProvider provider) {}
+    record Audio(URI url, AudioProvider provider, String title) {}
 
     enum AudioProvider {
         SOUNDCLOUD("SoundCloud", "scsearch8:"), YOUTUBE("YouTube", "ytsearch8:");

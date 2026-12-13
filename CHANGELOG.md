@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.3
+
+- Added **Other versions** to Spotify, Yandex Music and Lane track cards on Windows and Android. Search for up to three other recordings and check each title, source and duration before opening it or choosing it for a full download or clip.
+- The app still picks a recording automatically. You can restore that choice after switching to a different version.
+- Increased the Android version code to 4 and kept the existing signing certificate.
+
 ## 0.1.2
 
 - Added audio downloads and clips for individual Spotify, Yandex Music and Lane track links on Windows and Android. nextgenY uses public track metadata to find an available recording on SoundCloud or YouTube.

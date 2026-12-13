@@ -269,7 +269,8 @@ impl Core {
             let cache = lock(&self.media);
             if let Some((_, info)) = cache.iter().find(|(time, info)| {
                 info.source == source
-                    && (info.track_url.is_none() || info.track_audio.is_some())
+                    && (info.track_url.is_none()
+                        || (info.track_details.is_some() && info.track_audio.is_some()))
                     && time.elapsed() < Duration::from_secs(5 * 60)
             }) {
                 return Ok(info.clone());
@@ -302,6 +303,17 @@ impl Core {
                 Err(error)
             }
         }
+    }
+
+    pub async fn track_versions(&self, id: String, key: &str) -> Result<Vec<MediaInfo>> {
+        let original = self.cached(key)?;
+        let token = self.begin_analysis(&id)?;
+        let result = music::alternatives(&original, &self.runtime, &token).await;
+        lock(&self.analyses).remove(&id);
+        Ok(result?
+            .into_iter()
+            .map(|item| self.cache_media(item))
+            .collect())
     }
 
     pub async fn playlist(&self, id: String, url: &str) -> Result<Vec<PlaylistItem>> {

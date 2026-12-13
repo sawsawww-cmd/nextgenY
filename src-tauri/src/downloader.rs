@@ -122,6 +122,7 @@ pub(crate) fn parse_media(data: &Value, url: &str) -> Result<MediaInfo> {
     Ok(MediaInfo {
         track_url: None,
         track_audio: None,
+        track_details: None,
         key: uuid::Uuid::new_v4().to_string(),
         source: Source::Remote { url: url.into() },
         id: clean(&data["id"], 160),

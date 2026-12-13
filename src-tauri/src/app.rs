@@ -46,6 +46,15 @@ async fn analyze_source(
 }
 
 #[tauri::command]
+async fn track_versions(
+    core: AppCore<'_>,
+    request_id: String,
+    media_key: String,
+) -> Result<Vec<MediaInfo>> {
+    core.track_versions(request_id, &media_key).await
+}
+
+#[tauri::command]
 async fn analyze_playlist(
     core: AppCore<'_>,
     request_id: String,
@@ -630,6 +639,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             bootstrap,
             analyze_source,
+            track_versions,
             analyze_playlist,
             cancel_analysis,
             thumbnail_preview,
