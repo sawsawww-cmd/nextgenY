@@ -92,9 +92,32 @@ jobs:
           if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $setup).Hash -ne $env:SETUP_SHA) {
             throw 'Draft installer download or checksum verification failed.'
           }
-          $install = Start-Process -FilePath $setup -ArgumentList '/S' -WindowStyle Hidden -PassThru -Wait
+          $edge = 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+          $webview = Get-ItemPropertyValue -LiteralPath "HKLM:\$($edge -replace '^SOFTWARE', 'SOFTWARE\WOW6432Node')" `
+            -Name pv -ErrorAction SilentlyContinue
+          if (!$webview) { $webview = Get-ItemPropertyValue -LiteralPath "HKCU:\$edge" -Name pv -ErrorAction SilentlyContinue }
+          if (!$webview) {
+            $standalone = Join-Path $env:RUNNER_TEMP 'MicrosoftEdgeWebView2RuntimeInstallerX64.exe'
+            curl.exe --fail --silent --show-error --location --retry 2 --max-time 180 `
+              --proto '=https' --proto-redir '=https' -o $standalone 'https://go.microsoft.com/fwlink/?linkid=2124701'
+            if ($LASTEXITCODE) { throw 'Could not download WebView2 for the Windows runner.' }
+            $signature = Get-AuthenticodeSignature -LiteralPath $standalone
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notlike 'CN=Microsoft Corporation,*') {
+              throw 'WebView2 installer signature check failed.'
+            }
+            $runtime = Start-Process -FilePath $standalone -ArgumentList '/silent', '/install' -WindowStyle Hidden -PassThru -Wait
+            if ($runtime.ExitCode -ne 0) { throw "WebView2 installation exited with code $($runtime.ExitCode)." }
+          }
+          $trace = Register-CimIndicationEvent -Query 'SELECT * FROM Win32_ProcessStartTrace' `
+            -SourceIdentifier 'nextgenY-setup-trace' -ErrorAction SilentlyContinue
+          $install = Start-Process -FilePath $setup -ArgumentList '/S', "/D=$target" -WindowStyle Hidden -PassThru -Wait
           if ($install.ExitCode -ne 0 -or !(Test-Path -LiteralPath "$target/nextgeny.exe")) {
             if (Test-Path -LiteralPath $target) { Get-ChildItem -LiteralPath $target -Name }
+            if ($trace) {
+              Get-Event -SourceIdentifier 'nextgenY-setup-trace' | ForEach-Object { $_.SourceEventArgs.NewEvent } |
+                Where-Object { $_.ProcessName -match 'nextgenY|powershell|edge|curl|nsis' } |
+                Select-Object ProcessName, ProcessID, ParentProcessID
+            }
             throw "Installation exited with code $($install.ExitCode). Expected app at $target."
           }
           foreach ($engine in 'yt-dlp', 'ffmpeg', 'ffprobe', 'deno') {
