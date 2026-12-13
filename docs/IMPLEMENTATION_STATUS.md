@@ -31,8 +31,8 @@
 | Каталог установки с движками | 362 459 832 байта | `%LOCALAPPDATA%/Programs/nextgenY` |
 | Windows Setup | 118 153 227 байт | `artifacts/nextgenY-Setup.exe` |
 | Windows Portable ZIP | 153 062 801 байт | `artifacts/nextgenY-Portable-x64.zip` |
-| Подписанный Android APK, ARM64 | ≈ 53,2 МиБ | `artifacts/nextgenY-Android.apk` |
-| Подписанный Android APK, x86-64 | ≈ 56,0 МиБ | `artifacts/nextgenY-Android-x86_64.apk` |
+| Подписанный Android APK, ARM64 | 67 918 814 байт | `artifacts/nextgenY-Android.apk` |
+| Подписанный Android APK, x86-64 | 68 373 443 байта | `artifacts/nextgenY-Android-x86_64.apk` |
 
 Откройте **nextgenY** с рабочего стола или из меню «Пуск». Измеренный запуск с ярлыка — 436 мс, приватный резидентный набор — 79,4 МиБ, CPU в восьмисекундной выборке — 0,00%. [Полный замер](PERFORMANCE.md)
 

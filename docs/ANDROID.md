@@ -16,7 +16,16 @@ ARM64-сборка установлена на физический телефо
 
 ## Сборка на Windows
 
-Установите JDK 17, Android SDK Platform 36, Build-Tools 36.0.0, Platform-Tools и NDK 28.2.13676358. Укажите путь к SDK в `ANDROID_HOME` или передайте `-SdkPath`.
+Установите JDK 17, Python 3.12 или новее, Android SDK Platform 36, Build-Tools 36.0.0, Platform-Tools и NDK 28.2.13676358. Укажите путь к SDK в `ANDROID_HOME` или передайте `-SdkPath`.
+
+Сначала соберите FFmpeg для нужных ABI на Linux или в GitHub Actions через workflow **Android native media**. Для локальной сборки задайте путь к Linux NDK 28.2.13676358 в `ANDROID_NDK_ROOT`.
+
+```bash
+bash android/native/build-ffmpeg.sh arm64-v8a .cache/android-media/arm64-v8a
+bash android/native/build-ffmpeg.sh x86_64 .cache/android-media/x86_64
+```
+
+Если использовали GitHub Actions, распакуйте артефакты двух задач в соответствующие каталоги ABI. На Windows из корня проекта запустите сборку APK.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\Build-Android.ps1
@@ -26,4 +35,4 @@ powershell -ExecutionPolicy Bypass -File scripts\Build-Android.ps1
 
 Для проверок чистого Java-кода после подготовки компонентов запустите `android\gradlew.bat -p android :app:testDebugUnitTest`. Четыре теста покрывают допустимые URL, селекторы качества, Unicode-имена, таймкоды и классификацию сетевых ошибок. На Windows с кириллицей в пути к пользовательскому кэшу Gradle может не найти класс запуска тестов. В этой среде все четыре теста прошли при прямом запуске JUnit с собранными классами.
 
-В APK включены yt-dlp, FFmpeg, FFprobe, Python и QuickJS. На компьютере сборки используются Gradle Wrapper и зафиксированные архивы Maven Central. [Сторонние компоненты Android](../android/THIRD_PARTY_NOTICES.md) · [Выпуск](RELEASE.md)
+В APK включены yt-dlp, FFmpeg, FFprobe, CPython и QuickJS. Сборка проверяет SHA-256 архивов. Для выпуска создайте комплект исходников командой `python scripts/Stage-Android-Sources.py --media-dir .cache/android-media`. [Сторонние компоненты Android](../android/THIRD_PARTY_NOTICES.md) · [Выпуск](RELEASE.md)

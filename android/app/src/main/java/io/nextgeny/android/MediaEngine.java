@@ -404,7 +404,7 @@ final class MediaEngine {
         args.addAll(options);
         args.add("--");
         args.add(url);
-        return runner().run(runtime.bin("libpython.so"), args, runtime.environment(true, work.toFile()),
+        return runner().run(runtime.bin("libpython.so"), args, runtime.environment(work.toFile()),
                 work.toFile(), job, timeout, listener);
     }
 
@@ -414,7 +414,7 @@ final class MediaEngine {
                 "-rw_timeout", "6500000", "-show_format", "-show_streams", "-print_format", "json",
                 "-i", input);
         String output = runner().run(runtime.bin("libffprobe.so"), args,
-                runtime.environment(false, work.toFile()), work.toFile(), job, remote ? 12 : 25, null);
+                runtime.environment(work.toFile()), work.toFile(), job, remote ? 12 : 25, null);
         return new JSONObject(output);
     }
 
@@ -423,7 +423,7 @@ final class MediaEngine {
         List<String> command = new ArrayList<>(Arrays.asList("-hide_banner", "-loglevel", "error",
                 "-nostdin", "-filter_threads", "1", "-y"));
         command.addAll(options);
-        runner().run(runtime.bin("libffmpeg.so"), command, runtime.environment(false, work.toFile()),
+        runner().run(runtime.bin("libffmpeg.so"), command, runtime.environment(work.toFile()),
                 work.toFile(), job, TRANSFER_TIMEOUT, listener);
     }
 

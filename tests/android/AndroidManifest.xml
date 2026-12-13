@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="io.nextgeny.android.releasecheck">
+    <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="36" />
+    <application android:label="nextgenY release verification" android:allowBackup="false" />
+    <instrumentation android:name="io.nextgeny.android.ReleaseSmoke" android:targetPackage="io.nextgeny.android" />
+</manifest>

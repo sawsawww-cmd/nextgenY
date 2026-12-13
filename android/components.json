@@ -1,20 +1,46 @@
 {
-  "wrapperVersion": "0.18.1",
-  "ytDlpVersion": "2026.12.06",
+  "runtimeVersion": "python3.14.11-ffmpeg7.1.5-yt-dlp2026.12.06",
   "ndkVersion": "28.2.13676358",
   "python": {
-    "url": "https://repo.maven.apache.org/maven2/io/github/junkfood02/youtubedl-android/library/0.18.1/library-0.18.1.aar",
-    "file": "library.aar",
-    "sha256": "579b5fb480892b1abc2b218c2089699d52759cc8d7ba256bf876453f0365faef"
+    "arm64-v8a": {
+      "file": "python-arm64.tar.gz",
+      "url": "https://www.python.org/ftp/python/3.14.11/python-3.14.11-aarch64-linux-android.tar.gz",
+      "sha256": "7d4ee7897a964d7045a4f0938d19491583a5e747165d69ad25dfa038189e8ab4"
+    },
+    "x86_64": {
+      "file": "python-x86_64.tar.gz",
+      "url": "https://www.python.org/ftp/python/3.14.11/python-3.14.11-x86_64-linux-android.tar.gz",
+      "sha256": "01b813a6500a0408a5294883dec293ccd8aff1c8a906e4701aa097176c4b0cd0"
+    }
   },
-  "ffmpeg": {
-    "url": "https://repo.maven.apache.org/maven2/io/github/junkfood02/youtubedl-android/ffmpeg/0.18.1/ffmpeg-0.18.1.aar",
-    "file": "ffmpeg.aar",
-    "sha256": "0a87ffa6cf912b0fe76c1a99b9107f543ee2f247935fae2c71f0822eb7bc5f49"
+  "pythonSource": {
+    "file": "Python-3.14.11.tar.xz",
+    "url": "https://www.python.org/ftp/python/3.14.11/Python-3.14.11.tar.xz",
+    "sha256": "700b6544c39dab58dcde2d9358e77a3408995aa1bf9fa6eb51105432fe4e6335"
+  },
+  "quickJs": {
+    "file": "quickjs.tar.xz",
+    "url": "https://bellard.org/quickjs/quickjs-2025-04-26.tar.xz",
+    "sha256": "2f20074c25166ef6f781f381c50d57b502cb85d470d639abccebbef7954c83bf"
+  },
+  "certificates": {
+    "file": "certifi.whl",
+    "url": "https://files.pythonhosted.org/packages/6d/39/5eec3296860b94ac20bb8ed807725b88f6adfab3f343df592afd975f5f86/certifi-2026.11.20-py3-none-any.whl",
+    "sha256": "7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f"
+  },
+  "certificateSource": {
+    "file": "certifi-2026.11.20.tar.gz",
+    "url": "https://files.pythonhosted.org/packages/51/33/4cd27639502f010084bcef7a2036391dd637439901341ce1a530f36f6e51/certifi-2026.11.20.tar.gz",
+    "sha256": "af1cb240a8133f105aa52684a3a3258339d7f2fd0bd4e2812698ff5cf5588c4e"
+  },
+  "ytDlpSource": {
+    "file": "yt-dlp-2026.12.06.tar.gz",
+    "url": "https://codeload.github.com/yt-dlp/yt-dlp/tar.gz/refs/tags/2026.12.06",
+    "sha256": "65825784796e262e1d9e00b84918808df0d0df9653db62164856b634a0cf66e5"
   },
   "ytDlp": {
-    "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/yt-dlp",
     "file": "yt-dlp",
+    "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.06/yt-dlp",
     "sha256": "72dc239eb5d7706361f166198753981d5353ef2d44672d0a5034a57ce595b26d"
   }
 }

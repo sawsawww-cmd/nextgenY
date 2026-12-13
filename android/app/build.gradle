@@ -38,13 +38,13 @@ android {
         }
     }
 
-    sourceSets.main.assets.srcDir("../runtime/assets")
-    sourceSets.main.jniLibs.srcDir("../runtime/jniLibs")
+    sourceSets.main.assets.srcDir("../runtime-release/assets")
+    sourceSets.main.jniLibs.srcDir("../runtime-release/jniLibs")
 }
 
 tasks.named("preBuild") {
     doFirst {
-        if (!file("../runtime/assets/yt-dlp").isFile()) {
+        if (!file("../runtime-release/assets/yt-dlp").isFile()) {
             throw new GradleException("Run scripts/Prepare-Android-Engine.ps1 before building the APK.")
         }
     }

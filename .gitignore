@@ -14,12 +14,14 @@
 /android/app/build/
 /android/build/
 /android/runtime/
+/android/runtime-release/
 /android/local.properties
 /android/.idea/
 *.jks
 *.keystore
 *.p12
 *.pfx
+__pycache__/
 /docs/screenshots/*.tmp
 /chunk-stream*.m4s
 /init-stream*.m4s

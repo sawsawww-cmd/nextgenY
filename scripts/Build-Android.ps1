@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
     [string] $SdkPath,
+    [string] $MediaDirectory,
     [string] $Keystore,
     [string] $KeyAlias = 'nextgeny'
 )
@@ -31,7 +32,7 @@ foreach ($tool in $apksigner, $zipalign, $keytool) {
     if (!(Test-Path -LiteralPath $tool -PathType Leaf)) { throw "Missing build dependency $tool" }
 }
 
-& (Join-Path $PSScriptRoot 'Prepare-Android-Engine.ps1')
+& (Join-Path $PSScriptRoot 'Prepare-Android-Engine.ps1') -MediaDirectory $MediaDirectory
 & (Join-Path $android 'gradlew.bat') -p $android --no-daemon --console=plain :app:assembleRelease
 if ($LASTEXITCODE) { throw 'Android build failed.' }
 

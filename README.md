@@ -14,7 +14,7 @@ Run **nextgenY-Setup.exe** and open **nextgenY** from the desktop or Start menu.
 
 Paste a media URL or press Ctrl+O to open a local file. Select the output type, quality, filename and folder. The Downloads widget shows the current stage, transfer data and actions for the saved file. Use it only for media you have permission to download and process.
 
-On an ARM64 Android phone, install **nextgenY-Android.apk**. Paste or share a link into nextgenY, or use the Android file picker. The app saves to **Downloads/nextgenY** by default. [Android installation and build instructions](docs/ANDROID.md)
+On an ARM64 Android phone, install **nextgenY-Android.apk**. Paste or share a link into nextgenY, or use the Android file picker. The app saves to **Downloads/nextgenY** by default. [Releases](https://github.com/sawsawww-cmd/nextgenY/releases) · [Android installation and build instructions](docs/ANDROID.md)
 
 ## Build
 
