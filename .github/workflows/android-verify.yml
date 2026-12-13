@@ -35,24 +35,19 @@ jobs:
             -H "Accept: application/octet-stream" -H "X-GitHub-Api-Version: 2026-03-10" \
             "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/assets/$ASSET_ID" -o release-check.apk
           printf '%s  release-check.apk\n' "$APK_SHA" | sha256sum --check
-      - name: Prepare the Android emulator
+      - name: Prepare Android test tools
         run: |
-          sudo chmod a+rw /dev/kvm
-          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          avdmanager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
-          image='system-images;android-35;google_apis;x86_64'
-          "$sdkmanager" --install "$image" emulator platform-tools 'build-tools;36.0.0' 'platforms;android-36'
-          export PATH="$ANDROID_HOME/platform-tools:$PATH"
-          if ! command -v ffmpeg >/dev/null; then sudo apt-get update -qq && sudo apt-get install -y ffmpeg; fi
-          printf 'no\n' | "$avdmanager" create avd --force --name nextgeny-release --package "$image"
-          "$ANDROID_HOME/emulator/emulator" -avd nextgeny-release -no-window -no-audio \
-            -no-boot-anim -no-snapshot -gpu swiftshader_indirect >"$RUNNER_TEMP/emulator.log" 2>&1 &
-          timeout 120 adb wait-for-device
-          for i in $(seq 1 75); do
-            if [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then exit 0; fi
-            sleep 2
-          done
-          cat "$RUNNER_TEMP/emulator.log"
-          exit 1
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'build-tools;36.0.0' 'platforms;android-36'
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg libxcb-cursor0 libxkbcommon-x11-0
       - name: Verify the installed APK and media pipeline
-        run: bash tests/android/test-release.sh release-check.apk
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -feature -Vulkan -memory 2048 -cores 2
+          script: bash tests/android/test-release.sh release-check.apk
