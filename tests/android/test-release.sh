@@ -17,7 +17,7 @@ trap cleanup EXIT
 mkdir -p "$work/classes" "$work/dex" "$work/fixtures"
 
 curl --fail --silent --show-error --location --retry 2 --max-time 60 --proto '=https' --proto-redir '=https' \
-  https://repo.maven.apache.org/maven2/org/jsoup/jsoup/1.24.1/jsoup-1.24.1.jar -o "$work/jsoup.jar"
+  https://jsoup.org/packages/jsoup-1.24.1.jar -o "$work/jsoup.jar"
 printf '%s  %s\n' fabbb4aaf7fb5340aed0613826ecd110427999d765d8e0367cedde2950d7097c "$work/jsoup.jar" | sha256sum --check
 javac --release 17 -cp "$platform:$work/jsoup.jar" -d "$work/classes" tests/android/ReleaseSmoke.java \
   "$android_code"/{EngineRuntime,MediaEngine,MediaFailure,MediaRules,MusicTrack,OutputStore,ProcessRunner}.java

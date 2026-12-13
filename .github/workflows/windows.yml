@@ -63,6 +63,7 @@ jobs:
             artifacts/nextgenY-Portable-x64.zip
             artifacts/SHA256SUMS.txt
             artifacts/dependency-licenses.json
+          if-no-files-found: error
 
   verify-release-installer:
     if: github.event_name == 'workflow_dispatch' && inputs.asset_id != ''
@@ -82,7 +83,7 @@ jobs:
             throw 'A draft asset ID and SHA-256 are required.'
           }
           $setup = Join-Path $env:RUNNER_TEMP 'nextgenY-Setup.exe'
-          $target = Join-Path $env:RUNNER_TEMP 'nextgenY-install'
+          $target = Join-Path $env:LOCALAPPDATA 'nextgenY'
           $asset = "$env:GITHUB_API_URL/repos/$env:GITHUB_REPOSITORY/releases/assets/$env:ASSET_ID"
           curl.exe --fail --silent --show-error --location --retry 2 --max-time 120 `
             --proto '=https' --proto-redir '=https' -H "Authorization: Bearer $env:GH_TOKEN" `
@@ -91,8 +92,11 @@ jobs:
           if ($LASTEXITCODE -or (Get-FileHash -LiteralPath $setup).Hash -ne $env:SETUP_SHA) {
             throw 'Draft installer download or checksum verification failed.'
           }
-          $install = Start-Process -FilePath $setup -ArgumentList '/S', "/D=$target" -WindowStyle Hidden -PassThru -Wait
-          if ($install.ExitCode -ne 0 -or !(Test-Path -LiteralPath "$target/nextgeny.exe")) { throw 'Installation failed.' }
+          $install = Start-Process -FilePath $setup -ArgumentList '/S' -WindowStyle Hidden -PassThru -Wait
+          if ($install.ExitCode -ne 0 -or !(Test-Path -LiteralPath "$target/nextgeny.exe")) {
+            if (Test-Path -LiteralPath $target) { Get-ChildItem -LiteralPath $target -Name }
+            throw "Installation exited with code $($install.ExitCode). Expected app at $target."
+          }
           foreach ($engine in 'yt-dlp', 'ffmpeg', 'ffprobe', 'deno') {
             $flag = if ($engine -in 'ffmpeg', 'ffprobe') { '-version' } else { '--version' }
             & "$target/runtime/$engine.exe" $flag | Select-Object -First 1
@@ -101,4 +105,3 @@ jobs:
           $uninstall = Start-Process -FilePath "$target/uninstall.exe" -ArgumentList '/S' -WindowStyle Hidden -PassThru -Wait
           if ($uninstall.ExitCode -ne 0 -or (Test-Path -LiteralPath "$target/nextgeny.exe") `
               -or (Test-Path -LiteralPath "$target/runtime/yt-dlp.exe")) { throw 'Uninstallation failed.' }
-          if-no-files-found: error
