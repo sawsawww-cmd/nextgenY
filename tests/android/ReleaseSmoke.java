@@ -8,6 +8,7 @@ import android.os.Bundle;
 import org.json.JSONObject;
 
 import java.net.URI;
+import java.util.HashSet;
 import java.util.Locale;
 
 public final class ReleaseSmoke extends Instrumentation {
@@ -36,10 +37,12 @@ public final class ReleaseSmoke extends Instrumentation {
             // Verify the saved input is the match, using the generated MP4 as its network source.
             media.trackUrl = "https://share.sk-lane.com/share/example";
             media.trackProvider = MusicTrack.Provider.LANE;
-            media.trackAudio = new MusicTrack.Audio(URI.create(fixture), MusicTrack.AudioProvider.SOUNDCLOUD);
+            media.trackAudio = new MusicTrack.Audio(URI.create(fixture), MusicTrack.AudioProvider.SOUNDCLOUD,
+                    "Generated recording");
             media.url = media.trackUrl;
             media.video = false;
             exercise(context, engine, media, MediaEngine.Mode.AUDIO, "mp3");
+            exercise(context, engine, media, MediaEngine.Mode.CLIP_AUDIO, "mp3");
 
             String spotify = checkCatalog(context, engine, "https://open.spotify.com/track/1VsTvfmPwrJxIP5idldxX7", true);
             String yandex = checkCatalog(context, engine, "https://music.yandex.ru/album/419460/track/71263", false);
@@ -63,6 +66,22 @@ public final class ReleaseSmoke extends Instrumentation {
             // Monkeys Spinning Monkeys by Kevin MacLeod is licensed under CC BY 4.0.
             if (result.duration <= 120 || result.duration >= 132) throw new AssertionError("Unexpected match duration");
             exercise(context, engine, result, MediaEngine.Mode.AUDIO, "mp3");
+            var versions = engine.trackVersions(result, new ProcessRunner.Job());
+            if (versions.size() > 3) throw new AssertionError("Too many alternative recordings");
+            var sources = new HashSet<URI>();
+            sources.add(result.trackAudio.url());
+            for (var version : versions) {
+                if (!url.equals(version.trackUrl) || !version.audio || version.formats.isEmpty()
+                        || version.duration <= 0 || version.trackAudio.title().isBlank()
+                        || !sources.add(version.trackAudio.url())) {
+                    throw new AssertionError("Unexpected alternative recording");
+                }
+            }
+            if (!versions.isEmpty()) {
+                exercise(context, engine, versions.get(0), MediaEngine.Mode.CLIP_AUDIO, "mp3");
+            }
+            return result.title + " via " + result.trackAudio.provider().label + " (" + versions.size()
+                    + " alternatives)";
         }
         return result.title + " via " + result.trackAudio.provider().label;
     }
