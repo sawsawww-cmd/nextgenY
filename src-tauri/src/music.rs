@@ -7,6 +7,7 @@ use serde_json::Value;
 use std::collections::HashSet;
 use std::time::{Duration, Instant};
 use tokio_util::sync::CancellationToken;
+use unicode_normalization::UnicodeNormalization;
 use url::Url;
 
 const HTML_LIMIT: usize = 1024 * 1024;
@@ -538,12 +539,17 @@ async fn find_audio(
     };
     let artist = artist.split(", ").next().unwrap_or_default();
     let normal_title = normalized(title);
+    let alternate_title = normalized_with_short_i(title, 'j');
     let normal_artist = normalized(artist);
     if normal_title.is_empty() || normal_artist.is_empty() {
         return vec![];
     }
     let deadline = Instant::now() + MATCH_TIMEOUT;
-    let matches = |data: &Value| matches_recording(&normal_title, &normal_artist, data);
+    let matches = |data: &Value| {
+        matches_recording(&normal_title, &normal_artist, data)
+            || (alternate_title != normal_title
+                && matches_recording(&alternate_title, &normal_artist, data))
+    };
     let mut recordings = Vec::new();
     let mut seen = HashSet::new();
     let probes = if limit == 1 { 2 } else { 4 };
@@ -659,12 +665,17 @@ async fn engine_json(
 }
 
 fn normalized(value: &str) -> String {
+    normalized_with_short_i(value, 'y')
+}
+
+fn normalized_with_short_i(value: &str, short_i: char) -> String {
     const LETTERS: &str = "абвгдеёжзийклмнопрстуфхцчшщъыьэюя";
     const ROMAN: [&str; 33] = [
         "a", "b", "v", "g", "d", "e", "e", "zh", "z", "i", "y", "k", "l", "m", "n", "o", "p", "r",
         "s", "t", "u", "f", "h", "ts", "ch", "sh", "shch", "", "y", "", "e", "yu", "ya",
     ];
-    let words = value
+    let composed: String = value.nfc().collect();
+    let words = composed
         .split(|ch: char| !ch.is_alphanumeric())
         .filter(|word| !word.is_empty())
         .map(str::to_lowercase)
@@ -672,7 +683,9 @@ fn normalized(value: &str) -> String {
         .join(" ");
     let mut result = String::with_capacity(words.len());
     for ch in words.chars() {
-        if let Some(index) = LETTERS.chars().position(|letter| letter == ch) {
+        if ch == 'й' {
+            result.push(short_i);
+        } else if let Some(index) = LETTERS.chars().position(|letter| letter == ch) {
             result.push_str(ROMAN[index]);
         } else {
             result.push(ch);
@@ -838,6 +851,8 @@ mod tests {
         assert!(matches(
             serde_json::json!({"title":"Artist Name - Тест & Audio (Official Lyric Video)"})
         ));
+        assert_eq!(normalized("отрезаи\u{0306}"), normalized("отрезай"));
+        assert_eq!(normalized_with_short_i("отрезай", 'j'), "otrezaj");
         assert!(matches(
             serde_json::json!({"title":"Тест & Audio", "channel":"Artist Name - Topic"})
         ));

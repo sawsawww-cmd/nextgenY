@@ -11,6 +11,7 @@ The MIT license covers the nextgenY source and original artwork. The public Wind
 | Svelte, Vite and TypeScript | package-lock.json | Svelte and Vite are MIT. TypeScript is Apache-2.0 and used at build time. |
 | SQLite | bundled by libsqlite3-sys | [Public domain](https://sqlite.org/copyright.html). |
 | scraper | 0.29.0 | ISC. [HTML parser source and license](https://crates.io/crates/scraper/0.29.0). |
+| unicode-normalization | 0.1.26 | MIT / Apache-2.0. [Unicode normalization source and licenses](https://crates.io/crates/unicode-normalization/0.1.26). |
 | Microsoft Edge WebView2 | system Evergreen runtime | Microsoft terms. The runtime is a Windows system dependency detected by the installer. |
 | Segoe UI Variable / Segoe UI | installed by Windows | System fonts. The project distributes no font files. |
 

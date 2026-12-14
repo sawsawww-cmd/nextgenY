@@ -134,6 +134,11 @@ public final class ReleaseSmoke extends Instrumentation {
                 ]}
                 """);
         var candidates = MusicTrack.candidates(MusicTrack.AudioProvider.YOUTUBE, laneTrack.details(), matches);
+        var romanized = new MusicTrack.Details("отрезай", "Demo Artist", 110);
+        if (!MusicTrack.matches(romanized, new JSONObject().put("title", "otrezaj").put("artist", "Demo Artist"))
+                || !MusicTrack.matches(romanized, new JSONObject().put("title", "отрезаи\u0306").put("artist", "Demo Artist"))) {
+            throw new AssertionError("Unexpected transliterated or decomposed title matching");
+        }
         if (candidates.size() != 1 || !"https://www.youtube.com/watch?v=22222222222".equals(candidates.get(0).url().toString())
                 || MusicTrack.closeDuration(110, 30)) {
             throw new AssertionError("Unexpected Lane metadata or track matching");

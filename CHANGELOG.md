@@ -4,7 +4,7 @@
 
 - Restore audio downloads and clips from matched recordings for Yandex Music and Lane links on Windows and Android. The track card shows the actual audio source.
 - Match Cyrillic and romanized artist credits. For Lane shares linked to a matching Spotify entry, use the track duration to distinguish full recordings from edited versions.
-- Try a title-only search when a track search with the artist name misses. Accept official lyric videos and visualizers that match the track metadata.
+- Try a title-only search when a track search with the artist name misses. Recognize Unicode and romanized spelling variants, official lyric videos, and visualizers that match the track metadata.
 - Increased the Android version code to 7 and kept the existing signing certificate.
 
 ## 0.1.3

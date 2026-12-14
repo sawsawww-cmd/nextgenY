@@ -14,6 +14,7 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.text.Normalizer;
 import java.time.Duration;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -310,6 +311,12 @@ final class MusicTrack {
         String artist = normalized(primaryArtist(details));
         String candidate = normalized(displayText(entry.optString("title")));
         if (title.isEmpty() || artist.isEmpty() || candidate.isEmpty()) return false;
+        String alternateTitle = normalized(details.title(), 'j');
+        return matches(title, artist, candidate, entry)
+                || (!title.equals(alternateTitle) && matches(alternateTitle, artist, candidate, entry));
+    }
+
+    private static boolean matches(String title, String artist, String candidate, JSONObject entry) {
         if (sameTitle(candidate, artist + " " + title) || sameTitle(candidate, title + " " + artist)) return true;
         if (!sameTitle(candidate, title)) return false;
         for (String key : List.of("artist", "channel", "uploader")) {
@@ -333,13 +340,19 @@ final class MusicTrack {
     }
 
     private static String normalized(String text) {
+        return normalized(text, 'y');
+    }
+
+    private static String normalized(String text, char shortI) {
         if (text == null) return "";
-        String words = WORD_BREAK.matcher(text.toLowerCase(Locale.ROOT)).replaceAll(" ").trim();
+        String composed = Normalizer.normalize(text, Normalizer.Form.NFC);
+        String words = WORD_BREAK.matcher(composed.toLowerCase(Locale.ROOT)).replaceAll(" ").trim();
         StringBuilder result = new StringBuilder(words.length());
         for (int i = 0; i < words.length(); i++) {
             char letter = words.charAt(i);
             int index = CYRILLIC.indexOf(letter);
-            if (index >= 0) result.append(ROMAN.get(index));
+            if (letter == 'й') result.append(shortI);
+            else if (index >= 0) result.append(ROMAN.get(index));
             else result.append(letter);
         }
         return result.toString();

@@ -30,6 +30,11 @@ $sources = @(
         url = 'https://static.crates.io/crates/scraper/scraper-0.29.0.crate'
         sha256 = '6844b5f49a5579f12ba4f89d9f7eec6d71889e4aa0bc7181821040ce66f08fff'
     }
+    @{
+        file = 'unicode-normalization-0.1.26.crate'
+        url = 'https://static.crates.io/crates/unicode-normalization/unicode-normalization-0.1.26.crate'
+        sha256 = '75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d'
+    }
 )
 
 Add-Type -AssemblyName System.IO.Compression,System.IO.Compression.FileSystem
