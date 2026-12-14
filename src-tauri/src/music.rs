@@ -548,18 +548,15 @@ async fn find_audio(
     let mut seen = HashSet::new();
     let probes = if limit == 1 { 2 } else { 4 };
     let qualified = format!("{artist} {title}");
-    // A catalog can credit the artist in Latin script while the audio index uses Cyrillic.
-    let cyrillic_title = (artist.is_ascii() && title.contains(is_cyrillic)).then_some(title);
-    let mut searches = Vec::new();
-    for platform in [AudioPlatform::SoundCloud, AudioPlatform::YouTube] {
-        for term in [Some(qualified.as_str()), cyrillic_title]
-            .into_iter()
-            .flatten()
-        {
-            searches.push((platform, format!("{}{term}", platform.search_prefix())));
-        }
-    }
-    for (platform, query) in searches {
+    // The title-only query can find a differently credited upload. It uses the same checks below.
+    let searches = [
+        (AudioPlatform::SoundCloud, qualified.as_str()),
+        (AudioPlatform::SoundCloud, title),
+        (AudioPlatform::YouTube, qualified.as_str()),
+        (AudioPlatform::YouTube, title),
+    ];
+    for (platform, term) in searches {
+        let query = format!("{}{term}", platform.search_prefix());
         let Some(search) =
             engine_json(runtime, &query, &["--flat-playlist"], deadline, cancel).await
         else {
@@ -684,10 +681,6 @@ fn normalized(value: &str) -> String {
     result
 }
 
-fn is_cyrillic(ch: char) -> bool {
-    ('\u{0400}'..='\u{04ff}').contains(&ch)
-}
-
 fn matches_recording(title: &str, artist: &str, entry: &Value) -> bool {
     let Some(candidate) = downloader::clean(&entry["title"], 500).map(|value| normalized(&value))
     else {
@@ -702,6 +695,9 @@ fn matches_recording(title: &str, artist: &str, entry: &Value) -> bool {
                         | " audio"
                         | " official video"
                         | " official music video"
+                        | " official lyric video"
+                        | " official visualizer"
+                        | " official visualiser"
                         | " premera ofitsialnogo klipa"
                         | " ofitsialnyy klip"
                         | " lyric video"
@@ -838,6 +834,9 @@ mod tests {
         let matches = |entry| matches_recording(&title, &artist, &entry);
         assert!(matches(
             serde_json::json!({"title":"Artist Name - Тест & Audio (Official Audio)"})
+        ));
+        assert!(matches(
+            serde_json::json!({"title":"Artist Name - Тест & Audio (Official Lyric Video)"})
         ));
         assert!(matches(
             serde_json::json!({"title":"Тест & Audio", "channel":"Artist Name - Topic"})

@@ -129,7 +129,7 @@ public final class ReleaseSmoke extends Instrumentation {
         JSONObject matches = new JSONObject("""
                 {"entries":[
                   {"title":"Миша Белых - Демо (Live)","duration":111,"id":"11111111111"},
-                  {"title":"Демо (Official Audio)","channel":"Миша Белых - Topic","duration":110,"id":"22222222222"},
+                  {"title":"Демо (Official Lyric Video)","channel":"Миша Белых - Topic","duration":110,"id":"22222222222"},
                   {"title":"Демо","channel":"Another Artist","duration":109,"id":"33333333333"}
                 ]}
                 """);

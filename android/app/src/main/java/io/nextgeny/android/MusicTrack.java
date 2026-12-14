@@ -85,6 +85,7 @@ final class MusicTrack {
             "r", "s", "t", "u", "f", "h", "ts", "ch", "sh", "shch", "", "y", "", "e", "yu", "ya");
     private static final Set<String> TITLE_SUFFIXES = Set.of(" official audio", " audio", " official video",
             " official music video", " premera ofitsialnogo klipa", " ofitsialnyy klip",
+            " official lyric video", " official visualizer", " official visualiser",
             " lyric video", " lyrics", " no copyright music");
 
     private MusicTrack() {}
@@ -276,15 +277,12 @@ final class MusicTrack {
     }
 
     static List<Search> searches(Details details) {
-        String artist = primaryArtist(details);
-        String qualified = artist + " " + details.title();
-        // The audio index may list a Cyrillic artist under a different spelling.
-        boolean mixedScript = artist.chars().allMatch(ch -> ch < 128)
-                && details.title().codePoints().anyMatch(ch -> ch >= 0x0400 && ch <= 0x04ff);
+        String qualified = primaryArtist(details) + " " + details.title();
         List<Search> searches = new ArrayList<>();
         for (AudioProvider provider : AudioProvider.values()) {
-            searches.add(new Search(provider, provider.searchPrefix + qualified));
-            if (mixedScript) searches.add(new Search(provider, provider.searchPrefix + details.title()));
+            for (String term : List.of(qualified, details.title())) {
+                searches.add(new Search(provider, provider.searchPrefix + term));
+            }
         }
         return searches;
     }
