@@ -4,7 +4,6 @@
  */
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { readFile, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -422,52 +421,26 @@ try {
   await cdpSession.detach();
   completed("compact viewport and keyboard navigation");
   if (process.env.NEXTGENY_TEST_MUSIC === "1") {
-    const tracks = [
-      ["https://open.spotify.com/track/11dFghVXANMlKmJXsNCbNl", "Cut To The Feeling"],
-      ["https://spotify.link/8rkAay7FCXb", "Flesh"],
+    const suppliedTracks = [
+      [process.env.NEXTGENY_TEST_YANDEX_URL, "Яндекс Музыка"],
+      [process.env.NEXTGENY_TEST_LANE_URL, "Lane"],
     ];
-    for (const [url, title] of tracks) {
+    for (const [url, service] of suppliedTracks) {
+      if (!url) continue;
       await fillSource(url, 90000);
       const track = page.locator(".track-summary");
-      await track.getByRole("heading", { name: title, exact: true }).waitFor();
+      await track.getByText(service, { exact: true }).waitFor();
+      assert(await track.getByRole("heading").textContent());
       assert(await track.getByRole("button", { name: "Открыть в сервисе" }).isEnabled());
+      await track.getByRole("button", { name: "Открыть источник аудио" }).waitFor();
+      assert(await page.getByRole("button", { name: "Скачать аудио", exact: true }).isEnabled());
+      completed(service + " matched a recording and enabled the download");
     }
-    const previewLinks = [
-      ["https://music.yandex.ru/album/419460/track/71263", "Яндекс Музыка", "Gimme Shelter", "The Rolling Stones"],
-    ];
-    if (process.env.NEXTGENY_TEST_LANE_URL) {
-      previewLinks.push([process.env.NEXTGENY_TEST_LANE_URL, "Lane"]);
-    }
-    for (const [url, provider, title, artist] of previewLinks) {
-      await fillSource(url);
-      const card = page.locator(".track-summary");
-      await card.getByText(provider, { exact: true }).waitFor();
-      assert(await card.getByRole("heading", { name: title, exact: !!title }).textContent());
-      if (artist) await card.getByText(artist, { exact: true }).waitFor();
-      assert(await card.getByRole("button", { name: "Открыть в сервисе" }).isEnabled());
-      assert.equal(await card.getByRole("button").count(), 1);
-      assert.equal(await page.locator(".mode-tabs").count(), 0);
-      const preview = await ipc("analyze_source", { requestId: randomUUID(), source: { kind: "remote", url } });
-      assert(preview.trackPreviewOnly);
-      assert(preview.author);
-      assert.equal(preview.trackAudio, undefined);
-      assert.deepEqual(preview.formats, []);
-      assert.deepEqual(await ipc("track_versions", { requestId: randomUUID(), mediaKey: preview.key }), []);
-      const error = await page.evaluate(async ({ mediaKey, options }) => {
-        try {
-          await window.__TAURI_INTERNALS__.invoke("create_jobs", { drafts: [{ mediaKey, options }] });
-        } catch (failure) {
-          return failure.code;
-        }
-      }, { mediaKey: preview.key, options: { ...music.spec.options, conflict: "number" } });
-      assert.equal(error, "trackAudioUnavailable");
-    }
-    completed("preview-only catalog tracks cannot be queued or matched");
 
     await fillSource("https://share.sk-lane.com/share/InvalidReleaseLinkExample", 35000);
     await page.locator(".track-summary").getByText(/Сервис не предоставил сведения о треке/).waitFor();
     assert.equal(await page.locator(".mode-tabs").count(), 0);
-    completed("Spotify and Yandex Music metadata and unavailable Lane share");
+    completed("unavailable Lane share retains its service link");
 
     // Monkeys Spinning Monkeys by Kevin MacLeod is licensed under CC BY 4.0.
     await fillSource("https://open.spotify.com/track/1VsTvfmPwrJxIP5idldxX7", 90000);

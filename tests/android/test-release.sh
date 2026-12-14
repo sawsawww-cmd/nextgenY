@@ -42,8 +42,10 @@ if [[ -n "${2:-}" ]]; then
   grep -Fxq "$first_install" <<< "$after"
   before_version=$(grep -m 1 -F 'versionName=' <<< "$before")
   after_version=$(grep -m 1 -F 'versionName=' <<< "$after")
-  [[ "$before_version" != "$after_version" ]]
-  printf 'PASS signed APK upgrade\n%s\n%s\n' "$before_version" "$after_version"
+  before_code=$(grep -m 1 -oE 'versionCode=[0-9]+' <<< "$before")
+  after_code=$(grep -m 1 -oE 'versionCode=[0-9]+' <<< "$after")
+  (( ${after_code#versionCode=} > ${before_code#versionCode=} ))
+  printf 'PASS signed APK upgrade\n%s %s\n%s %s\n' "$before_version" "$before_code" "$after_version" "$after_code"
   adb uninstall io.nextgeny.android
 fi
 "$tools/apksigner" sign --ks "$work/test.p12" --ks-pass env:NEXTGENY_TEST_KEY_PASS \

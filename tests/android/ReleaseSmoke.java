@@ -35,8 +35,8 @@ public final class ReleaseSmoke extends Instrumentation {
             exercise(context, engine, media, MediaEngine.Mode.FRAME, "jpg");
             verifyTrackDetails();
             // Verify the saved input is the match, using the generated MP4 as its network source.
-            media.trackUrl = "https://open.spotify.com/track/1VsTvfmPwrJxIP5idldxX7";
-            media.trackProvider = MusicTrack.Provider.SPOTIFY;
+            media.trackUrl = "https://share.sk-lane.com/share/example";
+            media.trackProvider = MusicTrack.Provider.LANE;
             media.trackAudio = new MusicTrack.Audio(URI.create(fixture), MusicTrack.AudioProvider.SOUNDCLOUD,
                     "Generated recording");
             media.url = media.trackUrl;
@@ -44,13 +44,10 @@ public final class ReleaseSmoke extends Instrumentation {
             exercise(context, engine, media, MediaEngine.Mode.AUDIO, "mp3");
             exercise(context, engine, media, MediaEngine.Mode.CLIP_AUDIO, "mp3");
 
-            String spotify = checkSpotify(context, engine, "https://open.spotify.com/track/1VsTvfmPwrJxIP5idldxX7");
-            String yandex = checkPreview(engine, "https://music.yandex.ru/album/419460/track/71263",
-                    MusicTrack.Provider.YANDEX);
-            String lane = checkPreview(engine, "https://share.sk-lane.com/share/InvalidReleaseLinkExample",
-                    MusicTrack.Provider.LANE);
+            String spotify = checkCatalog(context, engine, "https://open.spotify.com/track/1VsTvfmPwrJxIP5idldxX7", true);
+            String yandex = checkCatalog(context, engine, "https://music.yandex.ru/album/419460/track/71263", false);
             result.putString("stream", "PASS installed APK metadata, MP4, MP3, precise clip, JPEG, Android Downloads, catalog audio"
-                    + "\nSpotify: " + spotify + "\nYandex Music: " + yandex + "\nLane: " + lane + "\n");
+                    + "\nSpotify: " + spotify + "\nYandex Music: " + yandex + "\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable error) {
             result.putString("stream", android.util.Log.getStackTraceString(error));
@@ -58,57 +55,35 @@ public final class ReleaseSmoke extends Instrumentation {
         }
     }
 
-    private static String checkSpotify(Context context, MediaEngine engine, String url) throws Exception {
+    private static String checkCatalog(Context context, MediaEngine engine, String url, boolean licensed) throws Exception {
         MediaEngine.Media result = engine.analyze(url, new ProcessRunner.Job());
         if (!url.equals(result.trackUrl) || result.video || result.audio != (result.trackAudio != null)
                 || result.audio == result.formats.isEmpty()) {
             throw new AssertionError("Unexpected catalog track capabilities for " + url);
         }
         if (!result.audio) return result.title.isEmpty() ? "track details unavailable" : result.title + " (no match)";
-        // Monkeys Spinning Monkeys by Kevin MacLeod is licensed under CC BY 4.0.
-        if (result.duration <= 120 || result.duration >= 132) throw new AssertionError("Unexpected match duration");
-        exercise(context, engine, result, MediaEngine.Mode.AUDIO, "mp3");
-        var versions = engine.trackVersions(result, new ProcessRunner.Job());
-        if (versions.size() > 3) throw new AssertionError("Too many alternative recordings");
-        var sources = new HashSet<URI>();
-        sources.add(result.trackAudio.url());
-        for (var version : versions) {
-            if (!url.equals(version.trackUrl) || !version.audio || version.formats.isEmpty()
-                    || version.duration <= 0 || version.trackAudio.title().isBlank()
-                    || !sources.add(version.trackAudio.url())) {
-                throw new AssertionError("Unexpected alternative recording");
+        if (licensed) {
+            // Monkeys Spinning Monkeys by Kevin MacLeod is licensed under CC BY 4.0.
+            if (result.duration <= 120 || result.duration >= 132) throw new AssertionError("Unexpected match duration");
+            exercise(context, engine, result, MediaEngine.Mode.AUDIO, "mp3");
+            var versions = engine.trackVersions(result, new ProcessRunner.Job());
+            if (versions.size() > 3) throw new AssertionError("Too many alternative recordings");
+            var sources = new HashSet<URI>();
+            sources.add(result.trackAudio.url());
+            for (var version : versions) {
+                if (!url.equals(version.trackUrl) || !version.audio || version.formats.isEmpty()
+                        || version.duration <= 0 || version.trackAudio.title().isBlank()
+                        || !sources.add(version.trackAudio.url())) {
+                    throw new AssertionError("Unexpected alternative recording");
+                }
             }
-        }
-        if (!versions.isEmpty()) {
-            exercise(context, engine, versions.get(0), MediaEngine.Mode.CLIP_AUDIO, "mp3");
-        }
-        return result.title + " via " + result.trackAudio.provider().label + " (" + versions.size() + " alternatives)";
-    }
-
-    private static String checkPreview(MediaEngine engine, String url, MusicTrack.Provider provider) throws Exception {
-        MediaEngine.Media result = engine.analyze(url, new ProcessRunner.Job());
-        if (!url.equals(result.trackUrl) || result.trackProvider != provider || result.video || result.audio
-                || result.trackAudio != null || !result.formats.isEmpty() || result.duration != 0) {
-            throw new AssertionError("Unexpected preview capabilities for " + url);
-        }
-        // A catalog page can be unavailable on the runner. Exercise the policy with valid metadata too.
-        String title = result.title;
-        result.trackDetails = new MusicTrack.Details("Generated preview", "Artist", 0);
-        if (!engine.trackVersions(result, new ProcessRunner.Job()).isEmpty()) {
-            throw new AssertionError("Preview offered alternate recordings");
-        }
-        var options = new MediaEngine.Options();
-        options.container = "mp3";
-        for (var mode : new MediaEngine.Mode[]{MediaEngine.Mode.AUDIO, MediaEngine.Mode.CLIP_AUDIO}) {
-            options.mode = mode;
-            try {
-                engine.save(result, options, null, new ProcessRunner.Job(), (stage, ratio) -> {});
-                throw new AssertionError("Preview was accepted for " + mode);
-            } catch (MediaFailure failure) {
-                if (!"trackAudioUnavailable".equals(failure.code)) throw failure;
+            if (!versions.isEmpty()) {
+                exercise(context, engine, versions.get(0), MediaEngine.Mode.CLIP_AUDIO, "mp3");
             }
+            return result.title + " via " + result.trackAudio.provider().label + " (" + versions.size()
+                    + " alternatives)";
         }
-        return title.isEmpty() ? "preview-only, track details unavailable" : title + " (preview-only)";
+        return result.title + " via " + result.trackAudio.provider().label;
     }
 
     private static void verifyTrackDetails() throws Exception {
@@ -140,23 +115,25 @@ public final class ReleaseSmoke extends Instrumentation {
             throw new AssertionError("Unexpected Spotify link");
         }
         URI lane = MusicTrack.canonical(URI.create("https://share.sk-lane.com/share/example?region=ru"));
-        var laneDetails = MusicTrack.laneDetails("""
+        var laneTrack = MusicTrack.laneDetails("""
                 <meta property='og:url' content='https://share.sk-lane.com/share/example'>
-                <meta property='og:title' content='Demo &amp; Song'>
-                <meta property='og:description' content='Artist'>
+                <meta property='og:title' content='Демо'>
+                <meta property='og:description' content='Misha Belyh'>
+                <article data-track-id='abcdefghijklmnopqrstuv'></article>
                 """, lane);
-        if (laneDetails == null || !"Demo & Song".equals(laneDetails.title())
-                || !"Artist".equals(laneDetails.artist())) {
-            throw new AssertionError("Unexpected Lane share metadata");
+        if (laneTrack == null || !"abcdefghijklmnopqrstuv".equals(laneTrack.spotifyId())
+                || !"Демо".equals(laneTrack.details().title()) || !"Misha Belyh".equals(laneTrack.details().artist())
+                || MusicTrack.searches(laneTrack.details()).stream().noneMatch(search -> search.query().equals("scsearch8:Демо"))) {
+            throw new AssertionError("Unexpected Lane share metadata or search");
         }
         JSONObject matches = new JSONObject("""
                 {"entries":[
-                  {"title":"Artist - Demo & Song (Live)","duration":111,"id":"11111111111"},
-                  {"title":"Demo & Song (Official Audio)","channel":"Artist - Topic","duration":110,"id":"22222222222"},
-                  {"title":"Demo & Song","channel":"Another Artist","duration":109,"id":"33333333333"}
+                  {"title":"Миша Белых - Демо (Live)","duration":111,"id":"11111111111"},
+                  {"title":"Демо (Official Audio)","channel":"Миша Белых - Topic","duration":110,"id":"22222222222"},
+                  {"title":"Демо","channel":"Another Artist","duration":109,"id":"33333333333"}
                 ]}
                 """);
-        var candidates = MusicTrack.candidates(MusicTrack.AudioProvider.YOUTUBE, laneDetails, matches);
+        var candidates = MusicTrack.candidates(MusicTrack.AudioProvider.YOUTUBE, laneTrack.details(), matches);
         if (candidates.size() != 1 || !"https://www.youtube.com/watch?v=22222222222".equals(candidates.get(0).url().toString())
                 || MusicTrack.closeDuration(110, 30)) {
             throw new AssertionError("Unexpected Lane metadata or track matching");

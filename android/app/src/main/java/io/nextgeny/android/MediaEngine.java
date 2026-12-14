@@ -209,7 +209,7 @@ final class MediaEngine {
     private List<Media> findTrackAudio(Media track, URI excluded, int limit, ProcessRunner.Job job)
             throws Exception {
         MusicTrack.Details details = track.trackDetails;
-        if (!MusicTrack.searchable(track.trackProvider, details)) return List.of();
+        if (!MusicTrack.searchable(details)) return List.of();
         runtime.initialize();
         Path work = work();
         try {
@@ -217,9 +217,9 @@ final class MediaEngine {
             List<Media> matches = new ArrayList<>();
             HashSet<URI> seen = new HashSet<>();
             int probes = limit == 1 ? 2 : 4;
-            for (MusicTrack.AudioProvider provider : MusicTrack.AudioProvider.values()) {
-                String query = provider.searchPrefix + MusicTrack.primaryArtist(details) + " " + details.title();
-                JSONObject search = musicJson(query, true, work, job, deadline);
+            for (MusicTrack.Search request : MusicTrack.searches(details)) {
+                MusicTrack.AudioProvider provider = request.provider();
+                JSONObject search = musicJson(request.query(), true, work, job, deadline);
                 if (search == null) continue;
                 List<MusicTrack.Candidate> candidates = MusicTrack.candidates(provider, details, search);
                 int attempted = 0;
@@ -395,8 +395,7 @@ final class MediaEngine {
     private static void validate(Media media, Options options) throws MediaFailure {
         boolean video = options.mode == Mode.VIDEO || options.mode == Mode.CLIP_VIDEO;
         boolean audio = options.mode == Mode.AUDIO || options.mode == Mode.CLIP_AUDIO;
-        if (media.trackUrl != null
-                && (media.trackProvider != MusicTrack.Provider.SPOTIFY || !audio || media.trackAudio == null)) {
+        if (media.trackUrl != null && (!audio || media.trackAudio == null)) {
             throw new MediaFailure("trackAudioUnavailable");
         }
         if ((video || options.mode == Mode.FRAME) && !media.video || audio && !media.audio) {

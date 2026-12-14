@@ -317,7 +317,7 @@
       // The native operation may have returned just before it received cancellation.
       if (analysisId !== id) return;
       media = next;
-      trackOriginal = next.trackUrl && !next.trackPreviewOnly ? next : null;
+      trackOriginal = next.trackUrl ? next : null;
       preview = undefined;
       if (next.trackUrl && !next.trackAudio) return;
       mode = available(restore?.mode ?? (next.trackAudio ? "audio" : mode), next);
@@ -1209,16 +1209,14 @@
               {/if}
               {#if track.title}<h2 title={track.title}>{track.title}</h2>{/if}
               {#if track.author}<p>{track.author}</p>{/if}
-              {#if track.trackAudio}
-                <div class="source-meta">
+              <div class="source-meta">
+                {#if track.trackAudio}
                   {t("trackAudioSource")}
                   {track.trackAudio.platform}{track.duration ? " · " + time(track.duration) : ""}
-                </div>
-              {:else if !track.title}
-                <div class="source-meta">{t("trackDetailsUnavailable")}</div>
-              {:else if !track.trackPreviewOnly}
-                <div class="source-meta">{t("trackAudioUnavailable")}</div>
-              {/if}
+                {:else}
+                  {t(track.title ? "trackAudioUnavailable" : "trackDetailsUnavailable")}
+                {/if}
+              </div>
               {#if track.trackAudio?.title && track.trackAudio.title !== track.title}
                 <p class="track-recording-name">{track.trackAudio.title}</p>
               {/if}

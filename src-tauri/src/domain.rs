@@ -112,8 +112,6 @@ pub struct MediaInfo {
     pub platform: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub track_url: Option<String>,
-    #[serde(default)]
-    pub track_preview_only: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub track_audio: Option<TrackAudio>,
     #[serde(skip)]

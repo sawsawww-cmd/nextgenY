@@ -14,6 +14,8 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -30,6 +32,8 @@ final class MusicTrack {
     record Result(URI url, Provider provider, Details details) {}
     record Candidate(URI url, double duration) {}
     record Audio(URI url, AudioProvider provider, String title) {}
+    record Search(AudioProvider provider, String query) {}
+    record LaneTrack(Details details, String spotifyId) {}
 
     enum AudioProvider {
         SOUNDCLOUD("SoundCloud", "scsearch8:"), YOUTUBE("YouTube", "ytsearch8:");
@@ -67,6 +71,7 @@ final class MusicTrack {
             Pattern.compile("/(?:intl-[a-zA-Z-]{2,8}/)?track/([a-zA-Z0-9]{22})");
     private static final Pattern SPOTIFY_EMBED = Pattern.compile("/embed/track/([a-zA-Z0-9]{22})");
     private static final Pattern SPOTIFY_SHORT = Pattern.compile("/[a-zA-Z0-9]{1,128}");
+    private static final Pattern SPOTIFY_ID = Pattern.compile("[a-zA-Z0-9]{22}");
     private static final Pattern YANDEX_TRACK = Pattern.compile("/track/[0-9]{1,20}");
     private static final Pattern YANDEX_ALBUM_TRACK =
             Pattern.compile("/(?:iframe/)?(album/[0-9]{1,20}/track/[0-9]{1,20})");
@@ -74,8 +79,13 @@ final class MusicTrack {
     private static final Pattern LANE_SHARE = Pattern.compile("/share/[a-zA-Z0-9_-]{1,128}");
     private static final Pattern SOUNDCLOUD_TRACK = Pattern.compile("/[a-zA-Z0-9_-]{1,128}/[a-zA-Z0-9_-]{1,128}/*");
     private static final Pattern WORD_BREAK = Pattern.compile("[^\\p{L}\\p{N}]+");
+    private static final String CYRILLIC = "абвгдеёжзийклмнопрстуфхцчшщъыьэюя";
+    private static final List<String> ROMAN = List.of(
+            "a", "b", "v", "g", "d", "e", "e", "zh", "z", "i", "y", "k", "l", "m", "n", "o", "p",
+            "r", "s", "t", "u", "f", "h", "ts", "ch", "sh", "shch", "", "y", "", "e", "yu", "ya");
     private static final Set<String> TITLE_SUFFIXES = Set.of(" official audio", " audio", " official video",
-            " official music video", " lyric video", " lyrics", " no copyright music");
+            " official music video", " premera ofitsialnogo klipa", " ofitsialnyy klip",
+            " lyric video", " lyrics", " no copyright music");
 
     private MusicTrack() {}
 
@@ -119,7 +129,15 @@ final class MusicTrack {
         }
         if (host.equals("share.sk-lane.com")) {
             String html = read(url, "text/html", HTML_LIMIT, job);
-            return new Result(url, Provider.LANE, html == null ? null : laneDetails(html, url));
+            LaneTrack lane = html == null ? null : laneDetails(html, url);
+            Details details = lane == null ? null : lane.details();
+            if (lane != null && lane.spotifyId() != null) {
+                Details reference = spotifyPageDetails(lane.spotifyId(), job);
+                if (sameTrackDetails(details, reference)) {
+                    details = new Details(details.title(), details.artist(), reference.duration());
+                }
+            }
+            return new Result(url, Provider.LANE, details);
         }
         JSONObject oembed = null;
         if (host.equals("spotify.link")) {
@@ -128,15 +146,19 @@ final class MusicTrack {
             url = spotifyEmbedTrack(oembed.optString("html"));
             if (url == null) throw new MediaFailure("trackLink");
         }
-        URI page = URI.create("https://open.spotify.com/embed" + url.getRawPath());
-        String html = read(page, "text/html", HTML_LIMIT, job);
-        Details details = html == null ? null : spotifyDetails(html, lastPath(url));
+        Details details = spotifyPageDetails(lastPath(url), job);
         if (details == null) {
             if (oembed == null) oembed = spotifyOembed(url, job);
             String title = oembed == null ? null : displayText(oembed.optString("title"));
             if (title != null) details = new Details(title, null, 0);
         }
         return new Result(url, Provider.SPOTIFY, details);
+    }
+
+    private static Details spotifyPageDetails(String id, ProcessRunner.Job job) throws MediaFailure {
+        URI page = URI.create("https://open.spotify.com/embed/track/" + id);
+        String html = read(page, "text/html", HTML_LIMIT, job);
+        return html == null ? null : spotifyDetails(html, id);
     }
 
     private static JSONObject spotifyOembed(URI url, ProcessRunner.Job job) throws MediaFailure {
@@ -195,6 +217,7 @@ final class MusicTrack {
         String description = ogDescription == null ? "" : ogDescription.attr("content");
         int separator = description.indexOf(" • ");
         String artist = separator < 0 ? null : displayText(description.substring(0, separator));
+        double duration = 0;
         var scripts = document.select("script[type=application/ld+json]");
         for (int i = 0; i < Math.min(16, scripts.size()); i++) {
             JSONObject recording = json(scripts.get(i).data());
@@ -206,9 +229,10 @@ final class MusicTrack {
             }
             String structuredArtist = name(byArtist);
             if (structuredArtist != null) artist = structuredArtist;
+            duration = isoDuration(recording.optString("duration"));
             break;
         }
-        return new Details(title, artist, 0);
+        return new Details(title, artist, duration);
     }
 
     private static boolean sameYandexTrack(String value, URI track) {
@@ -220,7 +244,7 @@ final class MusicTrack {
         }
     }
 
-    static Details laneDetails(String html, URI track) {
+    static LaneTrack laneDetails(String html, URI track) {
         var document = Jsoup.parse(html);
         Element ogUrl = document.selectFirst("meta[property=og:url][content]");
         Element ogTitle = document.selectFirst("meta[property=og:title][content]");
@@ -234,12 +258,35 @@ final class MusicTrack {
         }
         String title = displayText(ogTitle.attr("content"));
         String artist = ogDescription == null ? null : displayText(ogDescription.attr("content"));
-        return title == null ? null : new Details(title, artist, 0);
+        Element article = document.selectFirst("article[data-track-id]");
+        String id = article == null ? "" : article.attr("data-track-id");
+        return title == null ? null : new LaneTrack(new Details(title, artist, 0),
+                SPOTIFY_ID.matcher(id).matches() ? id : null);
+    }
+
+    private static boolean sameTrackDetails(Details left, Details right) {
+        return right != null && left.artist() != null && right.artist() != null
+                && normalized(left.title()).equals(normalized(right.title()))
+                && normalized(left.artist()).equals(normalized(right.artist()));
     }
 
     static String primaryArtist(Details details) {
         if (details.artist() == null) return "";
         return details.artist().split(", ", 2)[0];
+    }
+
+    static List<Search> searches(Details details) {
+        String artist = primaryArtist(details);
+        String qualified = artist + " " + details.title();
+        // The audio index may list a Cyrillic artist under a different spelling.
+        boolean mixedScript = artist.chars().allMatch(ch -> ch < 128)
+                && details.title().codePoints().anyMatch(ch -> ch >= 0x0400 && ch <= 0x04ff);
+        List<Search> searches = new ArrayList<>();
+        for (AudioProvider provider : AudioProvider.values()) {
+            searches.add(new Search(provider, provider.searchPrefix + qualified));
+            if (mixedScript) searches.add(new Search(provider, provider.searchPrefix + details.title()));
+        }
+        return searches;
     }
 
     static List<Candidate> candidates(AudioProvider provider, Details details, JSONObject search) {
@@ -279,9 +326,8 @@ final class MusicTrack {
                 || TITLE_SUFFIXES.contains(candidate.substring(base.length())));
     }
 
-    static boolean searchable(Provider provider, Details details) {
-        return provider == Provider.SPOTIFY && details != null
-                && !normalized(details.title()).isEmpty() && !normalized(primaryArtist(details)).isEmpty();
+    static boolean searchable(Details details) {
+        return details != null && !normalized(details.title()).isEmpty() && !normalized(primaryArtist(details)).isEmpty();
     }
 
     static boolean closeDuration(double expected, double actual) {
@@ -289,7 +335,16 @@ final class MusicTrack {
     }
 
     private static String normalized(String text) {
-        return text == null ? "" : WORD_BREAK.matcher(text.toLowerCase(Locale.ROOT)).replaceAll(" ").trim();
+        if (text == null) return "";
+        String words = WORD_BREAK.matcher(text.toLowerCase(Locale.ROOT)).replaceAll(" ").trim();
+        StringBuilder result = new StringBuilder(words.length());
+        for (int i = 0; i < words.length(); i++) {
+            char letter = words.charAt(i);
+            int index = CYRILLIC.indexOf(letter);
+            if (index >= 0) result.append(ROMAN.get(index));
+            else result.append(letter);
+        }
+        return result.toString();
     }
 
     private static JSONObject json(String data) {
@@ -302,6 +357,16 @@ final class MusicTrack {
 
     private static String name(JSONObject object) {
         return object == null ? null : displayText(object.optString("name"));
+    }
+
+    private static double isoDuration(String value) {
+        if (!value.startsWith("PT")) return 0;
+        try {
+            Duration duration = Duration.parse(value);
+            return seconds(duration.getSeconds() + duration.getNano() / 1_000_000_000.0);
+        } catch (DateTimeParseException invalid) {
+            return 0;
+        }
     }
 
     private static double seconds(double value) {

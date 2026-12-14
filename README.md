@@ -10,11 +10,7 @@ Follow the project on Telegram at [@adbChanell](https://t.me/adbChanell).
 
 ## Music links
 
-Yandex Music and Lane links show the track title and artist with an **Open on the service** button. Downloads are unavailable for these links. Lane supports `share.sk-lane.com` links from its Share menu.
-
-### Choosing a Spotify recording
-
-1. Paste a Spotify track link or a `spotify.link` short link.
+1. Paste an individual track link from Spotify, Yandex Music or Lane. The app accepts `spotify.link` short links and Lane's `share.sk-lane.com` links from its Share menu.
 2. nextgenY reads the public track title and artist, then searches SoundCloud and YouTube. It matches the title, artist and duration when available. The track card shows where the audio will come from. Choose **Open audio source** to check the recording.
 3. Select **Other versions** to see up to three additional recordings with their title, source and duration. Use **Open** to check a recording and **Choose** to switch the download to it.
 4. Choose **Audio** or **Clip**, select a format and save. If there is no available match, you can still open the original track link.

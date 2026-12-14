@@ -414,12 +414,10 @@ public final class MainActivity extends Activity {
         if (!track.title.isEmpty()) add(card, label(track.title, 17, text, true), 0, 4);
         String info = metadataLabel();
         if (!info.isEmpty()) add(card, label(info, 13, muted, false), 0, 5);
-        if (track.title.isEmpty() || track.trackProvider == MusicTrack.Provider.SPOTIFY) {
-            String availability = track.trackAudio == null
-                    ? tr(track.title.isEmpty() ? R.string.track_details_unavailable : R.string.track_audio_unavailable)
-                    : language.getString(R.string.track_audio_source, track.trackAudio.provider().label);
-            add(card, label(availability, 13, muted, false), 4, 0);
-        }
+        String availability = track.trackAudio == null
+                ? tr(track.title.isEmpty() ? R.string.track_details_unavailable : R.string.track_audio_unavailable)
+                : language.getString(R.string.track_audio_source, track.trackAudio.provider().label);
+        add(card, label(availability, 13, muted, false), 4, 0);
         add(card, button(tr(R.string.open_track), false, () -> openMusicLink(track.trackUrl)), 10, 0);
         if (track.trackAudio != null) {
             if (!track.trackAudio.title().equals(track.title)) {
@@ -428,7 +426,7 @@ public final class MainActivity extends Activity {
             add(card, button(tr(R.string.open_audio_source), false,
                     () -> openMusicLink(track.trackAudio.url().toString())), 6, 0);
         }
-        if (MusicTrack.searchable(track.trackProvider, track.trackDetails)) {
+        if (MusicTrack.searchable(track.trackDetails)) {
             Button versions = button(tr(R.string.other_versions), trackVersionsOpen, this::toggleTrackVersions);
             versions.setEnabled(busy == null);
             add(card, versions, 6, 0);
