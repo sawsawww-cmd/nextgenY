@@ -209,7 +209,7 @@ final class MediaEngine {
     private List<Media> findTrackAudio(Media track, URI excluded, int limit, ProcessRunner.Job job)
             throws Exception {
         MusicTrack.Details details = track.trackDetails;
-        if (!MusicTrack.searchable(details)) return List.of();
+        if (!MusicTrack.searchable(track.trackProvider, details)) return List.of();
         runtime.initialize();
         Path work = work();
         try {
@@ -395,7 +395,8 @@ final class MediaEngine {
     private static void validate(Media media, Options options) throws MediaFailure {
         boolean video = options.mode == Mode.VIDEO || options.mode == Mode.CLIP_VIDEO;
         boolean audio = options.mode == Mode.AUDIO || options.mode == Mode.CLIP_AUDIO;
-        if (media.trackUrl != null && (!audio || media.trackAudio == null)) {
+        if (media.trackUrl != null
+                && (media.trackProvider != MusicTrack.Provider.SPOTIFY || !audio || media.trackAudio == null)) {
             throw new MediaFailure("trackAudioUnavailable");
         }
         if ((video || options.mode == Mode.FRAME) && !media.video || audio && !media.audio) {

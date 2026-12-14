@@ -163,6 +163,7 @@ impl TrackLink {
             start_hint: None,
             platform: self.provider.name().into(),
             track_url: Some(url.to_string()),
+            track_preview_only: self.provider != Provider::Spotify,
             track_audio: None,
             track_details: Some(details.clone()),
             formats: vec![],
@@ -170,7 +171,9 @@ impl TrackLink {
             subtitles: vec![],
             live: false,
         };
-        if let Some((audio, media)) = find_audio(runtime, &details, None, 1, cancel).await.pop() {
+        if !info.track_preview_only
+            && let Some((audio, media)) = find_audio(runtime, &details, None, 1, cancel).await.pop()
+        {
             set_audio(&mut info, audio, media);
         }
         if cancel.is_cancelled() {
@@ -203,6 +206,9 @@ pub async fn alternatives(
     runtime: &Runtime,
     cancel: &CancellationToken,
 ) -> Result<Vec<MediaInfo>> {
+    if original.track_preview_only {
+        return Ok(vec![]);
+    }
     let details = original
         .track_details
         .as_ref()
@@ -376,10 +382,7 @@ fn yandex_details(html: &str, track: &Url) -> Option<Details> {
             .and_then(Value::as_str)
             .and_then(display_text)
             .or(artist),
-        duration: recording
-            .as_ref()
-            .and_then(|track| track["duration"].as_str())
-            .and_then(iso_duration),
+        duration: None,
     })
 }
 
@@ -414,22 +417,6 @@ fn meta<'a>(document: &'a Html, property: &str) -> Option<&'a str> {
             .then(|| element.attr("content"))
             .flatten()
     })
-}
-
-fn iso_duration(value: &str) -> Option<f64> {
-    let mut rest = value.strip_prefix("PT")?;
-    let mut total = 0.0;
-    for (suffix, unit) in [('H', 3600.0), ('M', 60.0), ('S', 1.0)] {
-        if let Some((amount, tail)) = rest.split_once(suffix) {
-            let amount = amount.parse::<f64>().ok()?;
-            if !amount.is_finite() || amount < 0.0 {
-                return None;
-            }
-            total += amount * unit;
-            rest = tail;
-        }
-    }
-    rest.is_empty().then(|| seconds(total)).flatten()
 }
 
 fn seconds(value: f64) -> Option<f64> {
@@ -732,7 +719,7 @@ mod tests {
         let details = yandex_details(markup, &track).unwrap();
         assert_eq!(details.title.as_deref(), Some("Gimme & Shelter"));
         assert_eq!(details.artist.as_deref(), Some("The Rolling Stones"));
-        assert_eq!(details.duration, Some(270.0));
+        assert_eq!(details.duration, None);
         assert!(yandex_details("<html><title>Яндекс Музыка</title></html>", &track).is_none());
         assert!(yandex_details(&markup.replace("/track/71263", "/track/999"), &track).is_none());
         assert!(

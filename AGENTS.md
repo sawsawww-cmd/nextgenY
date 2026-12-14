@@ -13,3 +13,5 @@ Tauri 2 hosts the Svelte 5 frontend. The frontend uses the typed commands and ev
 - Pass allowlisted arguments as separate values. Keep engine binaries versioned, verified and isolated from user data. Review changes to IPC permissions, source validation and output publication.
 - Keep child work outside the UI thread. Bound parsing, network retries, cache sizes and concurrent encoder counts. Stop the process tree on cancellation.
 - Test media processing using generated or appropriately licensed fixtures. Include the build and installation steps in release verification.
+- Show the track title and artist from Yandex Music and Lane share links, with an action to open the track on its service. Keep these links out of recording searches, downloads, clips, and the download queue.
+- Before publishing a GitHub release, reproduce reported issues with the supplied links and verify the fix in the release builds. Publish a Windows x64 installer, signed Android APKs for ARM64 phones and x86-64 emulators, the application source archive, both platforms' bundled-component source archives, and SHA-256 checksums. Verify the APK upgrade from the previous release.

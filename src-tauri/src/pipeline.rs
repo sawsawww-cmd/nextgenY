@@ -15,9 +15,11 @@ pub async fn prepare(
     cancel: &CancellationToken,
 ) -> Result<TaskSpec> {
     let source = match (&info.track_url, &info.track_audio) {
-        (Some(_), Some(audio)) if options.mode.audio() => Source::Remote {
-            url: audio.url.clone(),
-        },
+        (Some(_), Some(audio)) if !info.track_preview_only && options.mode.audio() => {
+            Source::Remote {
+                url: audio.url.clone(),
+            }
+        }
         (Some(_), _) => return Err(AppError::new("trackAudioUnavailable")),
         _ => info.source.clone(),
     };

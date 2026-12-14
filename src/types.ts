@@ -64,6 +64,7 @@ export interface MediaInfo {
   startHint?: number | null;
   platform: string;
   trackUrl?: string;
+  trackPreviewOnly?: boolean;
   trackAudio?: { url: string; platform: string; title: string };
   formats: MediaFormat[];
   thumbnails: Thumbnail[];

@@ -268,9 +268,11 @@ impl Core {
         if matches!(source, Source::Remote { .. }) {
             let cache = lock(&self.media);
             if let Some((_, info)) = cache.iter().find(|(time, info)| {
+                let complete_track = info.track_details.is_some()
+                    && (info.track_audio.is_some()
+                        || (info.track_preview_only && info.author.is_some()));
                 info.source == source
-                    && (info.track_url.is_none()
-                        || (info.track_details.is_some() && info.track_audio.is_some()))
+                    && (info.track_url.is_none() || complete_track)
                     && time.elapsed() < Duration::from_secs(5 * 60)
             }) {
                 return Ok(info.clone());

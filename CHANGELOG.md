@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4
+
+- Show the track title, artist, and **Open on the service** for Yandex Music and Lane links on Windows and Android. These links are skipped in Windows batch downloads.
+- Track recording selection and downloads are available for Spotify matches.
+- Increased the Android version code to 5 and kept the existing signing certificate.
+
 ## 0.1.3
 
 - Added **Other versions** to Spotify, Yandex Music and Lane track cards on Windows and Android. Search for up to three other recordings and check each title, source and duration before opening it or choosing it for a full download or clip.

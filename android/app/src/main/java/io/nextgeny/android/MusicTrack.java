@@ -14,8 +14,6 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
-import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -197,7 +195,6 @@ final class MusicTrack {
         String description = ogDescription == null ? "" : ogDescription.attr("content");
         int separator = description.indexOf(" • ");
         String artist = separator < 0 ? null : displayText(description.substring(0, separator));
-        double duration = 0;
         var scripts = document.select("script[type=application/ld+json]");
         for (int i = 0; i < Math.min(16, scripts.size()); i++) {
             JSONObject recording = json(scripts.get(i).data());
@@ -209,10 +206,9 @@ final class MusicTrack {
             }
             String structuredArtist = name(byArtist);
             if (structuredArtist != null) artist = structuredArtist;
-            duration = isoDuration(recording.optString("duration"));
             break;
         }
-        return new Details(title, artist, duration);
+        return new Details(title, artist, 0);
     }
 
     private static boolean sameYandexTrack(String value, URI track) {
@@ -283,8 +279,9 @@ final class MusicTrack {
                 || TITLE_SUFFIXES.contains(candidate.substring(base.length())));
     }
 
-    static boolean searchable(Details details) {
-        return details != null && !normalized(details.title()).isEmpty() && !normalized(primaryArtist(details)).isEmpty();
+    static boolean searchable(Provider provider, Details details) {
+        return provider == Provider.SPOTIFY && details != null
+                && !normalized(details.title()).isEmpty() && !normalized(primaryArtist(details)).isEmpty();
     }
 
     static boolean closeDuration(double expected, double actual) {
@@ -305,16 +302,6 @@ final class MusicTrack {
 
     private static String name(JSONObject object) {
         return object == null ? null : displayText(object.optString("name"));
-    }
-
-    private static double isoDuration(String value) {
-        if (!value.startsWith("PT")) return 0;
-        try {
-            Duration duration = Duration.parse(value);
-            return seconds(duration.getSeconds() + duration.getNano() / 1_000_000_000.0);
-        } catch (DateTimeParseException invalid) {
-            return 0;
-        }
     }
 
     private static double seconds(double value) {

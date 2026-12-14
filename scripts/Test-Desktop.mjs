@@ -4,6 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { readFile, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -424,7 +425,6 @@ try {
     const tracks = [
       ["https://open.spotify.com/track/11dFghVXANMlKmJXsNCbNl", "Cut To The Feeling"],
       ["https://spotify.link/8rkAay7FCXb", "Flesh"],
-      ["https://music.yandex.ru/album/419460/track/71263", "Gimme Shelter"],
     ];
     for (const [url, title] of tracks) {
       await fillSource(url, 90000);
@@ -432,15 +432,37 @@ try {
       await track.getByRole("heading", { name: title, exact: true }).waitFor();
       assert(await track.getByRole("button", { name: "Открыть в сервисе" }).isEnabled());
     }
+    const previewLinks = [
+      ["https://music.yandex.ru/album/419460/track/71263", "Яндекс Музыка", "Gimme Shelter", "The Rolling Stones"],
+    ];
     if (process.env.NEXTGENY_TEST_LANE_URL) {
-      await fillSource(process.env.NEXTGENY_TEST_LANE_URL, 90000);
-      const lane = page.locator(".track-summary");
-      await lane.getByText("Lane", { exact: true }).waitFor();
-      assert(await lane.getByRole("heading").textContent());
-      const matched = await lane.getByRole("button", { name: "Открыть источник аудио" }).isVisible();
-      if (!matched) await lane.getByText("Подходящая публичная запись не найдена.").waitFor();
-      completed(matched ? "Lane share page and matched audio source" : "Lane share page with unavailable audio");
+      previewLinks.push([process.env.NEXTGENY_TEST_LANE_URL, "Lane"]);
     }
+    for (const [url, provider, title, artist] of previewLinks) {
+      await fillSource(url);
+      const card = page.locator(".track-summary");
+      await card.getByText(provider, { exact: true }).waitFor();
+      assert(await card.getByRole("heading", { name: title, exact: !!title }).textContent());
+      if (artist) await card.getByText(artist, { exact: true }).waitFor();
+      assert(await card.getByRole("button", { name: "Открыть в сервисе" }).isEnabled());
+      assert.equal(await card.getByRole("button").count(), 1);
+      assert.equal(await page.locator(".mode-tabs").count(), 0);
+      const preview = await ipc("analyze_source", { requestId: randomUUID(), source: { kind: "remote", url } });
+      assert(preview.trackPreviewOnly);
+      assert(preview.author);
+      assert.equal(preview.trackAudio, undefined);
+      assert.deepEqual(preview.formats, []);
+      assert.deepEqual(await ipc("track_versions", { requestId: randomUUID(), mediaKey: preview.key }), []);
+      const error = await page.evaluate(async ({ mediaKey, options }) => {
+        try {
+          await window.__TAURI_INTERNALS__.invoke("create_jobs", { drafts: [{ mediaKey, options }] });
+        } catch (failure) {
+          return failure.code;
+        }
+      }, { mediaKey: preview.key, options: { ...music.spec.options, conflict: "number" } });
+      assert.equal(error, "trackAudioUnavailable");
+    }
+    completed("preview-only catalog tracks cannot be queued or matched");
 
     await fillSource("https://share.sk-lane.com/share/InvalidReleaseLinkExample", 35000);
     await page.locator(".track-summary").getByText(/Сервис не предоставил сведения о треке/).waitFor();
